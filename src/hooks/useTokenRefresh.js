@@ -1,8 +1,46 @@
 import { useEffect, useRef } from "react";
 import axios from "axios";
-import { errorAlert } from "../components/common/toast/CustomToast";
 import { API_BASE_URL } from "../http-common";
-import { useAuth, callAuthLogout } from "../context/AuthContext";
+import {
+  useAuth,
+  callAuthSessionExpired,
+  callAuthSessionReplaced,
+} from "../context/AuthContext";
+import { checkSessionStatusRequest } from "../services/login/sessionClient";
+
+const SESSION_CHECK_INTERVAL_MS = 20000;
+
+function getSessionReplacedMessage(err) {
+  const status = err?.response?.status ?? err?.response?.statusCode;
+  const data = err?.response?.data;
+  const code = data?.code ?? data?.Code;
+  if (status === 401 && code === "SESSION_REPLACED") {
+    return (
+      data?.message ??
+      data?.Message ??
+      "You have been logged out because your account was logged in from another system or browser."
+    );
+  }
+  return null;
+}
+
+function getSessionExpiredMessage(err) {
+  const status = err?.response?.status ?? err?.response?.statusCode;
+  const data = err?.response?.data;
+  const code = data?.code ?? data?.Code;
+  if (
+    code === "SESSION_EXPIRED" ||
+    code === "SESSION_LOGGED_OUT" ||
+    (status === 401 && code !== "SESSION_REPLACED")
+  ) {
+    return (
+      data?.message ??
+      data?.Message ??
+      "Session expired. Please login again."
+    );
+  }
+  return null;
+}
 
 const TAB_ID = `tab_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 const MAX_RETRY = 3;
@@ -107,6 +145,13 @@ function getRetryDelay(retryCount) {
   return Math.random() * exponential;
 }
 
+function getValidToken(key) {
+  const value = safeLocalGet(key);
+  if (!value || value === "undefined" || value === "null") return null;
+  const trimmed = value.trim();
+  return trimmed || null;
+}
+
 function clearScheduledRefresh() {
   if (_activeTimeoutId !== null) {
     clearTimeout(_activeTimeoutId);
@@ -114,10 +159,56 @@ function clearScheduledRefresh() {
   }
 }
 
-async function attemptRefresh(refreshToken) {
+function getRefreshDelayMs() {
+  const tokenSetTimeRaw = safeLocalGet("tokenSetTime");
+  const expiresInRaw = Number(safeLocalGet("expiresIn"));
+
+  if (!tokenSetTimeRaw || !expiresInRaw) return null;
+
+  const tokenSetTime = Number(tokenSetTimeRaw);
+  if (Number.isNaN(tokenSetTime) || Number.isNaN(expiresInRaw)) return null;
+
+  const expiresInMs = expiresInRaw * 1000;
+  const bufferMs = 60 * 1000;
+  const refreshBeforeExpiry = Math.min(bufferMs, expiresInMs * 0.5);
+  const refreshAt = tokenSetTime + expiresInMs - refreshBeforeExpiry;
+  return refreshAt - Date.now();
+}
+
+function isCurrentAccessTokenStillFresh() {
+  const accessToken = getValidToken("accessToken");
+  const delay = getRefreshDelayMs();
+  return Boolean(accessToken && delay !== null && delay > 0);
+}
+
+async function attemptRefresh(forceRefresh = false) {
+  const accessTokenBeforeWait = getValidToken("accessToken");
+  const refreshTokenBeforeWait = getValidToken("refreshToken");
+
   return withLock(async () => {
+    const latestAccessToken = getValidToken("accessToken");
+    const latestRefreshToken = getValidToken("refreshToken");
+
+    if (!latestRefreshToken) {
+      const err = new Error("NO_REFRESH_TOKEN");
+      err.isAuthFailure = true;
+      throw err;
+    }
+
+    // Another tab completed a refresh while we were waiting for the lock.
+    if (
+      (latestAccessToken && latestAccessToken !== accessTokenBeforeWait) ||
+      latestRefreshToken !== refreshTokenBeforeWait
+    ) {
+      return latestAccessToken;
+    }
+
+    if (!forceRefresh && isCurrentAccessTokenStillFresh()) {
+      return latestAccessToken;
+    }
+
     const res = await axios.post(`${API_BASE_URL}refresh-token`, {
-      refreshToken,
+      refreshToken: latestRefreshToken,
     });
 
     const {
@@ -126,70 +217,78 @@ async function attemptRefresh(refreshToken) {
       expiresIn,
     } = res.data?.data ?? res.data ?? {};
 
-    if (!accessToken) {
+    if (!accessToken || accessToken === "undefined" || accessToken === "null") {
       const err = new Error("NO_ACCESS_TOKEN");
       err.isAuthFailure = true;
       throw err;
     }
 
-    safeLocalSet("accessToken", accessToken);
-
-    if (newRefreshToken) safeLocalSet("refreshToken", newRefreshToken);
+    // Write timestamp/expiry first so storage listeners in other tabs see fresh timing.
+    safeLocalSet("tokenSetTime", String(Date.now()));
 
     if (expiresIn != null && !Number.isNaN(Number(expiresIn))) {
       safeLocalSet("expiresIn", String(expiresIn));
     }
 
-    safeLocalSet("tokenSetTime", String(Date.now()));
+    if (newRefreshToken && newRefreshToken !== "undefined" && newRefreshToken !== "null") {
+      safeLocalSet("refreshToken", newRefreshToken);
+    }
+
+    safeLocalSet("accessToken", accessToken);
 
     return accessToken;
   });
 }
 
-async function doRefreshWithRetry(refreshToken, retryCount, onSuccess) {
+async function doRefreshWithRetry(retryCount, onSuccess, forceRefresh = false) {
   try {
-    const accessToken = await attemptRefresh(refreshToken);
+    const accessToken = await attemptRefresh(forceRefresh);
     onSuccess?.();
     return accessToken;
   } catch (err) {
     if (err.isAuthFailure) {
-      callAuthLogout();
-      errorAlert("Session expired. Please login again.");
+      callAuthSessionExpired("Session expired. Please login again.");
+      throw err;
+    }
+
+    const replacedMessage = getSessionReplacedMessage(err);
+    if (replacedMessage) {
+      callAuthSessionReplaced(replacedMessage);
       throw err;
     }
 
     const status = err?.response?.status ?? err?.response?.statusCode;
 
     if (status === 401 || status === 400) {
-      callAuthLogout();
-      errorAlert("Session expired. Please login again.");
+      const expiredMessage = getSessionExpiredMessage(err);
+      callAuthSessionExpired(
+        expiredMessage || "Session expired. Please login again."
+      );
       throw err;
     }
 
     if (retryCount < MAX_RETRY) {
       const delay = getRetryDelay(retryCount);
       await new Promise((resolve) => setTimeout(resolve, delay));
-      return doRefreshWithRetry(refreshToken, retryCount + 1, onSuccess);
+      return doRefreshWithRetry(retryCount + 1, onSuccess, forceRefresh);
     }
 
-    callAuthLogout();
-    errorAlert("Session expired. Please login again.");
+    callAuthSessionExpired("Session expired. Please login again.");
     throw err;
   }
 }
 
-export async function refreshTokenOnce(onSuccess) {
+export async function refreshTokenOnce(onSuccess, forceRefresh = false) {
   if (_refreshPromise) return _refreshPromise;
 
-  const refreshToken = safeLocalGet("refreshToken");
+  const refreshToken = getValidToken("refreshToken");
 
   if (!refreshToken) {
-    callAuthLogout();
-    errorAlert("Session expired. Please login again.");
+    callAuthSessionExpired("Session expired. Please login again.");
     return Promise.reject(new Error("No refresh token"));
   }
 
-  _refreshPromise = doRefreshWithRetry(refreshToken, 0, onSuccess).finally(() => {
+  _refreshPromise = doRefreshWithRetry(0, onSuccess, forceRefresh).finally(() => {
     _refreshPromise = null;
   });
 
@@ -201,19 +300,8 @@ export function useTokenRefresh() {
   const myTimeoutRef = useRef(null);
 
   function initiateRefresh() {
-    const tokenSetTimeRaw = safeLocalGet("tokenSetTime");
-    const expiresInRaw = Number(safeLocalGet("expiresIn"));
-
-    if (!tokenSetTimeRaw || !expiresInRaw) return;
-
-    const tokenSetTime = Number(tokenSetTimeRaw);
-    if (Number.isNaN(tokenSetTime)) return;
-
-    const expiresInMs = expiresInRaw * 1000;
-    const bufferMs = 60 * 1000;
-    const refreshBeforeExpiry = Math.min(bufferMs, expiresInMs * 0.5);
-    const refreshAt = tokenSetTime + expiresInMs - refreshBeforeExpiry;
-    const delay = refreshAt - Date.now();
+    const delay = getRefreshDelayMs();
+    if (delay === null) return;
 
     clearScheduledRefresh();
 
@@ -243,8 +331,46 @@ export function useTokenRefresh() {
   }
 
   useEffect(() => {
+    let isCheckingSession = false;
+
+    const verifyActiveSession = () => {
+      if (!user || isCheckingSession) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
+
+      const accessToken = getValidToken("accessToken");
+      const refreshToken = getValidToken("refreshToken");
+      if (!accessToken && !refreshToken) {
+        callAuthSessionExpired("Session expired. Please login again.");
+        return;
+      }
+
+      isCheckingSession = true;
+      checkSessionStatusRequest(refreshToken, accessToken)
+        .catch((err) => {
+          const replacedMessage = getSessionReplacedMessage(err);
+          if (replacedMessage) {
+            callAuthSessionReplaced(replacedMessage);
+            return;
+          }
+
+          const expiredMessage = getSessionExpiredMessage(err);
+          if (expiredMessage) {
+            callAuthSessionExpired(expiredMessage);
+          }
+        })
+        .finally(() => {
+          isCheckingSession = false;
+        });
+    };
+
     if (user) {
       scheduleRefresh();
+      verifyActiveSession();
     } else {
       clearScheduledRefresh();
       clearTimeout(_debounceTimer);
@@ -252,18 +378,41 @@ export function useTokenRefresh() {
       myTimeoutRef.current = null;
     }
 
+    const intervalId = user
+      ? setInterval(verifyActiveSession, SESSION_CHECK_INTERVAL_MS)
+      : null;
+
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") scheduleRefresh();
+      if (document.visibilityState === "visible") {
+        scheduleRefresh();
+        verifyActiveSession();
+      }
+    };
+
+    const handleFocus = () => {
+      if (user) {
+        verifyActiveSession();
+      }
     };
 
     const handleStorage = (e) => {
-      if (e.key === "accessToken" || e.key === "refreshToken") scheduleRefresh();
+      if (
+        e.key === "accessToken" ||
+        e.key === "refreshToken" ||
+        e.key === "tokenSetTime"
+      ) {
+        scheduleRefresh();
+      }
     };
 
     document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleFocus);
     window.addEventListener("storage", handleStorage);
 
     return () => {
+      if (intervalId !== null) {
+        clearInterval(intervalId);
+      }
       if (myTimeoutRef.current !== null) {
         clearTimeout(myTimeoutRef.current);
         myTimeoutRef.current = null;
@@ -271,6 +420,7 @@ export function useTokenRefresh() {
       clearTimeout(_debounceTimer);
       _debounceTimer = null;
       document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleFocus);
       window.removeEventListener("storage", handleStorage);
     };
   }, [user]);

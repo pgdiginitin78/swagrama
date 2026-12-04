@@ -1,6 +1,10 @@
 import axios from "axios";
 import { errorAlert } from "./components/common/toast/CustomToast";
 import { API_BASE_URL } from "./http-common";
+import {
+  callAuthSessionExpired,
+  callAuthSessionReplaced,
+} from "./context/AuthContext";
 import { refreshTokenOnce } from "./hooks/useTokenRefresh";
 import { loaderRef } from "./components/common/commonLoader/LoaderContext";
 
@@ -52,13 +56,56 @@ AxiosInstance.interceptors.response.use(
 
     if (!originalRequest) return Promise.reject(error);
 
-    if (originalRequest?.url?.includes("refresh-token")) {
+    if (
+      originalRequest?.url?.includes("refresh-token") ||
+      originalRequest?.url?.includes("logout")
+    ) {
       processQueue(error, null);
+      return Promise.reject(error);
+    }
+
+    const errorData = error.response?.data;
+    const errorCode = errorData?.code ?? errorData?.Code;
+    if (status === 401 && errorCode === "SESSION_REPLACED") {
+      stopLoaderOnError(status);
+      processQueue(error, null);
+      callAuthSessionReplaced(errorData?.message ?? errorData?.Message);
+      return Promise.reject(error);
+    }
+
+    if (
+      status === 401 &&
+      (errorCode === "SESSION_LOGGED_OUT" || errorCode === "SESSION_EXPIRED")
+    ) {
+      stopLoaderOnError(status);
+      processQueue(error, null);
+      callAuthSessionExpired(errorData?.message ?? errorData?.Message);
       return Promise.reject(error);
     }
 
     if (status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
+
+      // Retry straggler requests directly if another request/tab already saved a newer access token.
+      const storedToken = localStorage.getItem("accessToken");
+      const sentAuth =
+        originalRequest.headers?.Authorization ??
+        originalRequest.headers?.authorization;
+      if (
+        storedToken &&
+        storedToken !== "undefined" &&
+        storedToken !== "null" &&
+        sentAuth &&
+        sentAuth !== `Bearer ${storedToken}`
+      ) {
+        return AxiosInstance({
+          ...originalRequest,
+          headers: {
+            ...(originalRequest.headers || {}),
+            Authorization: `Bearer ${storedToken}`,
+          },
+        });
+      }
 
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
@@ -80,7 +127,7 @@ AxiosInstance.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const accessToken = await refreshTokenOnce();
+        const accessToken = await refreshTokenOnce(undefined, true);
 
         if (!accessToken) {
           throw new Error("NO_ACCESS_TOKEN");
@@ -96,6 +143,7 @@ AxiosInstance.interceptors.response.use(
           },
         });
       } catch (err) {
+        stopLoaderOnError(status);
         processQueue(err, null);
         return Promise.reject(err);
       } finally {

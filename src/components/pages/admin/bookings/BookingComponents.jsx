@@ -1,72 +1,128 @@
-import {
-  Laptop as AdminIcon,
-  Smartphone as MobileIcon,
-  Language as WebIcon,
-} from "@mui/icons-material";
+import React from "react";
+import { Laptop, Smartphone, Globe, X } from "lucide-react";
+import { AdminShimmer } from "../dashboard/AdminDashboardSkeleton";
 
-export const StatusBadge = ({ status }) => {
-  const styles = {
-    CONFIRMED: "bg-[#e7f5ed] text-[#3e9d6d]",
-    "CHECKED-IN": "bg-[#3b4b3e] text-[#e7f5ed]",
-    RESCHEDULED: "bg-[#e2e8f0] text-[#718096]",
-  };
+export const BookingStatusBadge = ({ status }) => {
+  const raw = String(status || "Pending").trim();
+  const key = raw.toLowerCase();
+
+  const cls =
+    key === "confirmed" || key === "booked" || key === "success" || key === "completed"
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+      : key === "check-in" || key === "check in"
+        ? "bg-[#263d21] text-white border-[#263d21]"
+        : key === "check-out" || key === "check out"
+          ? "bg-teal-50 text-teal-700 border-teal-200"
+          : key === "pending"
+            ? "bg-amber-50 text-amber-700 border-amber-200"
+            : key === "cancelled" || key === "canceled" || key === "failed"
+              ? "bg-rose-50 text-rose-700 border-rose-200"
+              : "bg-stone-100 text-stone-700 border-stone-200";
+
+  const dot =
+    key === "confirmed" || key === "booked" || key === "success" || key === "completed"
+      ? "bg-emerald-500"
+      : key === "check-in" || key === "check in"
+        ? "bg-[#a3e635]"
+        : key === "check-out" || key === "check out"
+          ? "bg-teal-500"
+          : key === "pending"
+            ? "bg-amber-500"
+            : key === "cancelled" || key === "canceled" || key === "failed"
+              ? "bg-rose-500"
+              : "bg-stone-400";
 
   return (
     <span
-      className={`px-2.5 sm:px-3 py-0.5 rounded-full text-[8px] sm:text-[9px] font-bold tracking-tight ${
-        styles[status] || "bg-gray-100 text-gray-600"
-      }`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wide whitespace-nowrap ${cls}`}
     >
-      {status}
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
+      <span>{raw}</span>
     </span>
   );
 };
 
-export const PaymentStatusBadge = ({ status }) => {
-  const styles = {
-    PAID: "bg-[#e7f5ed] text-[#3e9d6d]",
-    "PARTIALLY PAID": "bg-[#f4f7d4] text-[#8ea62a]",
-    UNPAID: "bg-[#feeded] text-[#e53e3e]",
-  };
+export const BookingPaymentBadge = ({ status }) => {
+  const raw = String(status || "Pending").trim();
+  const key = raw.toLowerCase();
+
+  const cls =
+    key === "success" || key === "paid"
+      ? "bg-[#f0fdf4] text-[#263d21] border-[#bbf7d0]"
+      : key === "failed" || key === "failure"
+        ? "bg-rose-50 text-rose-700 border-rose-200"
+        : key === "refunded"
+          ? "bg-sky-50 text-sky-700 border-sky-200"
+          : "bg-amber-50 text-amber-800 border-amber-200";
 
   return (
     <span
-      className={`px-2.5 sm:px-3 py-0.5 rounded-full text-[8px] sm:text-[9px] font-bold tracking-tight ${
-        styles[status] || "bg-gray-100 text-gray-600"
-      }`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-[6px] border text-[10px] font-extrabold uppercase tracking-wide whitespace-nowrap ${cls}`}
     >
-      {status}
+      {raw}
     </span>
   );
 };
 
-export const OriginBadge = ({ origin }) => {
-  const icons = {
-    WEBSITE: <WebIcon className="!text-[10px]" />,
-    MOBILE: <MobileIcon className="!text-[10px]" />,
-    ADMIN: <AdminIcon className="!text-[10px]" />,
-  };
+export const BookingSourceBadge = ({ source }) => {
+  const raw = String(source || "Swagrama Web").trim();
+  const key = raw.toLowerCase();
 
+  if (key.includes("app")) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold">
+        <Smartphone className="w-3 h-3" />
+        <span>App</span>
+      </span>
+    );
+  }
+  if (key.includes("ayurmitra") || key.includes("aayurmitra")) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+        <Laptop className="w-3 h-3" />
+        <span>Aayurmitra</span>
+      </span>
+    );
+  }
   return (
-    <div className="flex items-center gap-1 text-[8px] sm:text-[9px] font-bold text-gray-500 uppercase tracking-wider">
-      {icons[origin]}
-      <span>{origin}</span>
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#f4f8f1] border border-[#dce6d5] text-[#263d21] text-[10px] font-bold">
+      <Globe className="w-3 h-3 text-[#4a7c2c]" />
+      <span>{raw || "Web"}</span>
+    </span>
+  );
+};
+
+export const ActiveFilterChips = ({ chips, onRemove }) => {
+  if (!chips?.length) return null;
+  return (
+    <div className="flex items-center gap-2 flex-wrap pt-1">
+      <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">
+        Active Filters:
+      </span>
+      {chips.map((chip) => (
+        <button
+          key={chip.key}
+          type="button"
+          onClick={() => onRemove(chip.key)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#f0fdf4] border border-[#bbf7d0] text-[11px] font-bold text-[#263d21] hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 transition-colors"
+        >
+          <span>{chip.label}</span>
+          <X className="w-3 h-3" />
+        </button>
+      ))}
     </div>
   );
 };
-export const EmptyDetailView = () => (
-  <div className="flex flex-col items-center justify-center w-full h-[500px] p-4 sm:p-6 text-center bg-[#fcfcf9] border rounded-lg">
-    <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-white flex items-center justify-center mb-3 sm:mb-4 shadow-sm border border-gray-100">
-      <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full border-2 border-dashed border-gray-100" />
-    </div>
-    <p className="text-[8px] sm:text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-1">
-      Active Selection
-    </p>
-    <h3 className="text-[16px] sm:text-[18px] font-bold text-[#002a24]">
-      Booking Details
-    </h3>
-    <p className="text-[10px] text-gray-400 mt-2">
-      Select a row from the table to view full details.
-    </p>
+
+export const BookingTableSkeleton = () => (
+  <div className="space-y-3">
+    {[1, 2, 3, 4, 5, 6].map((i) => (
+      <AdminShimmer key={i} className="h-12 w-full rounded-xl" />
+    ))}
   </div>
 );
+
+export const StatusBadge = BookingStatusBadge;
+export const PaymentStatusBadge = BookingPaymentBadge;
+export const OriginBadge = BookingSourceBadge;
+export const EmptyDetailView = () => null;

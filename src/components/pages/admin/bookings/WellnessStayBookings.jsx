@@ -1,517 +1,871 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { Drawer } from "@mui/material";
+import { AnimatePresence, motion } from "framer-motion";
+import { format, isValid } from "date-fns";
 import {
-  Close as CloseIcon,
-  FilterList as FilterIcon,
-  People as PeopleIcon,
-  Person as PersonIcon,
-  RestartAlt as ResetIcon,
-  TrendingUp as TrendingIcon,
-} from "@mui/icons-material";
-import {
-  Chip,
-  MenuItem,
-  Select,
-  ToggleButton,
-  ToggleButtonGroup,
-} from "@mui/material";
-import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+  BedDouble,
+  Clock,
+  History,
+  Hotel,
+  IndianRupee,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import {
   GetNext24HoursArrivals,
   GetUpcomingStays,
 } from "../../../../services/adminDashboard/AdminDashboardServices";
-import CommonButton from "../../../common/button/CommonButton";
+import DatePickerField from "../../../common/formFields/DatePickerField";
+import DropdownField from "../../../common/formFields/DropdownField";
+import InputField from "../../../common/formFields/InputField";
 import CommonPaginationTable from "../../../common/table/CommonPaginationTable";
-import LoadingSpinner from "../../../common/table/LoadingSpinner";
-import { EmptyDetailView } from "./BookingComponents";
+import { errorAlert } from "../../../common/toast/CustomToast";
+import {
+  ActiveFilterChips,
+  BookingPaymentBadge,
+  BookingSourceBadge,
+  BookingStatusBadge,
+  BookingTableSkeleton,
+} from "./BookingComponents";
 import StayDetailView from "./StayDetailView";
 
-const cardVariants = {
-  hidden: { opacity: 0, scale: 0.96, y: 8 },
-  show: (i) => ({
-    opacity: 1,
-    scale: 1,
-    y: 0,
-    transition: {
-      delay: 0.08 + i * 0.07,
-      duration: 0.38,
-      ease: [0.22, 1, 0.36, 1],
-    },
-  }),
+const INITIAL_FILTERS = {
+  search: "",
+  dateFilter: "All",
+  paymentStatus: "all",
+  bookingStatus: "all",
+  roomType: "all",
+  occupancyType: "all",
+  bookingSource: "all",
+  fromDate: null,
+  toDate: null,
+  includePast: false,
 };
 
-const SummaryCard = ({
-  title,
-  value,
-  subtitle,
-  type,
-  progress,
-  trend,
-  index,
-}) => {
-  const isDark = type === "dark";
-  const isSilver = type === "silver";
+const DATE_PRESETS = ["All", "Today", "Weekly", "Monthly", "Yearly"];
+
+const DEFAULT_PAYMENT_LIST = ["Success", "Pending", "Failed"];
+const DEFAULT_STATUS_LIST = [
+  "Confirmed",
+  "Pending",
+  "Check-In",
+  "Check-Out",
+  "Canceled",
+];
+const DEFAULT_SOURCE_LIST = ["Swagrama Web", "App", "Aayurmitra"];
+const DEFAULT_STAY_TYPES = ["Stay", "Detox"];
+
+const ROWS_PER_PAGE = 10;
+
+const toIsoDate = (val) => {
+  if (!val) return null;
+  const d = val instanceof Date ? val : new Date(val);
+  if (!isValid(d)) return null;
+  return format(d, "yyyy-MM-dd");
+};
+
+const dateKeyOf = (d) => {
+  if (!d) return "";
+  const dt = new Date(d);
+  return Number.isNaN(dt.getTime()) ? String(d) : dt.toDateString();
+};
+
+const mergeUniqueStrings = (prevList, nextList) => {
+  const seen = new Set();
+  const merged = [];
+  [...(prevList || []), ...(nextList || [])].forEach((raw) => {
+    const val = String(raw ?? "").trim();
+    if (val && !seen.has(val.toLowerCase())) {
+      seen.add(val.toLowerCase());
+      merged.push(val);
+    }
+  });
+  return merged;
+};
+
+const findOpt = (list, val) => {
+  const target = String(val ?? "").toLowerCase();
   return (
-    <motion.div
-      custom={index}
-      variants={cardVariants}
-      initial="hidden"
-      animate="show"
-      whileHover={{ y: -1, transition: { duration: 0.18 } }}
-      className={`flex-1 min-w-[20px] px-2 py-4 rounded-lg flex flex-col justify-between border ${
-        isDark
-          ? "bg-[#2e3d28] border-[#3a4a32] text-white"
-          : isSilver
-            ? "bg-gradient-to-br from-[#eef4ec] to-[#deebd9] border-[#cde0c8] text-[#002a24]"
-            : "bg-[#f0f7ee] border-[#d4e9ce] text-[#002a24]"
-      }`}
-      style={{ minHeight: 60 }}
-    >
-      <div>
-        <p
-          className={`text-[7.5px] font-black uppercase tracking-[0.18em] ${isDark ? "text-[#8aab82]" : "text-[#6a9060]"} mb-0.5`}
-        >
-          {title}
-        </p>
-        <div className="flex items-end gap-1.5">
-          <h2 className="text-xl font-black tracking-tighter leading-none">
-            {value}
-          </h2>
-          {trend && (
-            <div className="flex items-center gap-0.5 text-[7.5px] font-bold mb-0.5 text-[#4c7c70]">
-              <TrendingIcon style={{ fontSize: 10 }} />
-              <span>{trend}</span>
-            </div>
-          )}
-        </div>
-        {subtitle && (
-          <p
-            className={`text-[8px] font-medium mt-0.5 leading-none ${isDark ? "text-[#8aab82]" : "text-[#6a9060]"}`}
-          >
-            {subtitle}
-          </p>
-        )}
-      </div>
-      {progress !== undefined && (
-        <div className="w-full h-[3px] bg-[#c8dfc2] rounded-full overflow-hidden mt-2">
-          <motion.div
-            className="h-full bg-[#4c7c70] rounded-full"
-            initial={{ width: 0 }}
-            animate={{ width: `${progress}%` }}
-            transition={{ delay: 0.5, duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-          />
-        </div>
-      )}
-    </motion.div>
+    list.find((o) => String(o.value ?? "").toLowerCase() === target) || list[0]
   );
 };
 
-
-
-export default function WellnessStayBookings({
-  onSelect,
-  selectedId,
-  refreshTrigger,
-}) {
+export default function WellnessStayBookings({ refreshTrigger }) {
   const [next24HoursArrivals, setNext24HoursArrivals] = useState(null);
+  const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [upcomingStays, setUpcomingStays] = useState([]);
+  const [filterMeta, setFilterMeta] = useState({
+    roomTypes: [],
+    stayTypes: [],
+    bookingStatuses: [],
+    paymentStatuses: [],
+    sources: [],
+  });
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
   const [count, setCount] = useState(0);
-  const [loadingSpinner, setLoadingSpinner] = useState(false);
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [selectedRow, setSelectedRow] = useState(null);
+  const hasLoadedRef = useRef(false);
+  const pageRef = useRef(0);
 
-  const [filters, setFilters] = useState({
-    paymentStatus: "all",
-    bookingStatus: "all",
-    roomType: "all",
-    occupancyType: "all",
+  const handleSetPage = useCallback((nextPage) => {
+    pageRef.current = nextPage;
+    setPage(nextPage);
+  }, []);
+
+  const roomOptions = useMemo(
+    () => [
+      { id: "all", value: "all", label: "All Room Types" },
+      ...(filterMeta.roomTypes || []).map((r) => ({ id: r, value: r, label: r })),
+    ],
+    [filterMeta.roomTypes]
+  );
+
+  const occupancyOptions = useMemo(() => {
+    const stayList =
+      filterMeta.stayTypes?.length > 0
+        ? filterMeta.stayTypes
+        : DEFAULT_STAY_TYPES;
+    const base = [
+      { id: "all", value: "all", label: "All Occupancy" },
+      { id: "Seperate", value: "Seperate", label: "Single Room" },
+      { id: "Double", value: "Double", label: "Double / Twin Sharing" },
+    ];
+    const seen = new Set(["all", "seperate", "single", "double", "twin"]);
+    stayList.forEach((st) => {
+      const val = String(st ?? "").trim();
+      if (val && !seen.has(val.toLowerCase())) {
+        seen.add(val.toLowerCase());
+        base.push({ id: val, value: val, label: `${val} Stay` });
+      }
+    });
+    return base;
+  }, [filterMeta.stayTypes]);
+
+  const paymentOptions = useMemo(() => {
+    const items =
+      filterMeta.paymentStatuses?.length > 0
+        ? filterMeta.paymentStatuses
+        : DEFAULT_PAYMENT_LIST;
+    return [
+      { id: "all", value: "all", label: "All Payments" },
+      ...items.map((p) => ({
+        id: p.toLowerCase(),
+        value: p,
+        label: p.toLowerCase() === "success" ? "Success / Paid" : p,
+      })),
+    ];
+  }, [filterMeta.paymentStatuses]);
+
+  const statusOptions = useMemo(() => {
+    const items =
+      filterMeta.bookingStatuses?.length > 0
+        ? filterMeta.bookingStatuses
+        : DEFAULT_STATUS_LIST;
+    return [
+      { id: "all", value: "all", label: "All Booking Status" },
+      ...items.map((s) => ({
+        id: s.toLowerCase(),
+        value: s,
+        label: s,
+      })),
+    ];
+  }, [filterMeta.bookingStatuses]);
+
+  const sourceOptions = useMemo(() => {
+    const items =
+      filterMeta.sources?.length > 0
+        ? filterMeta.sources
+        : DEFAULT_SOURCE_LIST;
+    return [
+      { id: "all", value: "all", label: "All Sources" },
+      ...items.map((s) => ({
+        id: s,
+        value: s,
+        label: s,
+      })),
+    ];
+  }, [filterMeta.sources]);
+
+  const { control, watch, setValue, getValues } = useForm({
+    defaultValues: {
+      search: "",
+      paymentStatus: paymentOptions[0],
+      bookingStatus: statusOptions[0],
+      roomType: findOpt(roomOptions, "all"),
+      occupancyType: occupancyOptions[0],
+      bookingSource: sourceOptions[0],
+      fromDate: null,
+      toDate: null,
+    },
   });
 
-  const activeFilterCount = Object.values(filters).filter(
-    (v) => v !== "all",
-  ).length;
+  const latestFiltersRef = useRef(filters);
+  latestFiltersRef.current = filters;
+  const emittedRef = useRef(filters);
+  const isSyncingRef = useRef(false);
+  const debounceTimerRef = useRef(null);
 
-  const populateTable = (forPagination) => {
-    const filterData = filters;
-    const obj = {
-      ...filterData,
-      page: !forPagination ? 1 : page + 1,
-      pageSize: rowsPerPage,
-      clinicId: 5,
-      type: "all",
-    }; 
-    setSelectedRow(null)
-    setLoadingSpinner(true)
-    GetUpcomingStays(5, obj)
-      .then((res) => {
-        if (forPagination) {
-          setUpcomingStays((prevData) => [...prevData, ...res.data.data.data]);
-        } else {
-          setUpcomingStays(res.data.data.data);
+  const buildNextFilters = useCallback((vals) => {
+    const base = latestFiltersRef.current;
+    const nextFrom = vals.fromDate || null;
+    const nextTo = vals.toDate || null;
+    const fromChanged = dateKeyOf(nextFrom) !== dateKeyOf(base.fromDate);
+    const toChanged = dateKeyOf(nextTo) !== dateKeyOf(base.toDate);
+    return {
+      ...base,
+      search: vals.search ?? "",
+      paymentStatus: vals.paymentStatus?.value ?? "all",
+      bookingStatus: vals.bookingStatus?.value ?? "all",
+      roomType: vals.roomType?.value ?? "all",
+      occupancyType: vals.occupancyType?.value ?? "all",
+      bookingSource: vals.bookingSource?.value ?? "all",
+      dateFilter: fromChanged || toChanged ? "All" : base.dateFilter,
+      fromDate: nextFrom,
+      toDate: nextTo,
+    };
+  }, []);
+
+  const flushFormFilters = useCallback(
+    (vals) => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      const next = buildNextFilters(vals ?? getValues());
+      emittedRef.current = next;
+      setPage(0);
+      setFilters(next);
+    },
+    [buildNextFilters, getValues]
+  );
+
+  useEffect(() => {
+    const subscription = watch((vals, { name }) => {
+      if (isSyncingRef.current) return;
+      const base = latestFiltersRef.current;
+      const next = buildNextFilters(vals);
+      const changed =
+        String(next.search || "") !== String(base.search || "") ||
+        String(next.paymentStatus) !== String(base.paymentStatus) ||
+        String(next.bookingStatus) !== String(base.bookingStatus) ||
+        String(next.roomType) !== String(base.roomType) ||
+        String(next.occupancyType) !== String(base.occupancyType) ||
+        String(next.bookingSource) !== String(base.bookingSource) ||
+        dateKeyOf(next.fromDate) !== dateKeyOf(base.fromDate) ||
+        dateKeyOf(next.toDate) !== dateKeyOf(base.toDate);
+
+      if (!changed) return;
+
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      const delayMs = name === "search" ? 320 : 120;
+      debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
+        emittedRef.current = next;
+        setPage(0);
+        setFilters(next);
+      }, delayMs);
+    });
+    return () => {
+      subscription.unsubscribe();
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [watch, buildNextFilters]);
+
+  useEffect(() => {
+    const prev = emittedRef.current;
+    const extSearch = String(filters.search || "") !== String(prev.search || "");
+    const extFrom = dateKeyOf(filters.fromDate) !== dateKeyOf(prev.fromDate);
+    const extTo = dateKeyOf(filters.toDate) !== dateKeyOf(prev.toDate);
+    const extPay = String(filters.paymentStatus) !== String(prev.paymentStatus);
+    const extStatus = String(filters.bookingStatus) !== String(prev.bookingStatus);
+    const extRoom = String(filters.roomType) !== String(prev.roomType);
+    const extOcc = String(filters.occupancyType) !== String(prev.occupancyType);
+    const extSource = String(filters.bookingSource) !== String(prev.bookingSource);
+
+    if (
+      (extSearch ||
+        extFrom ||
+        extTo ||
+        extPay ||
+        extStatus ||
+        extRoom ||
+        extOcc ||
+        extSource) &&
+      debounceTimerRef.current
+    ) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    isSyncingRef.current = true;
+    try {
+      if (extSearch) setValue("search", filters.search || "");
+      if (extFrom) setValue("fromDate", filters.fromDate || null);
+      if (extTo) setValue("toDate", filters.toDate || null);
+
+      const syncSelect = (field, list, val, force) => {
+        const matched = findOpt(list, val);
+        const cur = getValues(field);
+        if (
+          force ||
+          String(cur?.value ?? "").toLowerCase() !==
+            String(matched?.value ?? "").toLowerCase() ||
+          cur?.label !== matched?.label
+        ) {
+          setValue(field, matched);
         }
-        setCount(res.data.data.totalRecords);
-        setLoadingSpinner(false);
-      })
-      .catch((error) => {
-        setLoadingSpinner(false);
-      });
-  };
-
-  const handleFilter = (key, val, shouldRefresh = false) => {
-    if (key === "reset") {
-      const resetFilters = {
-        paymentStatus: "all",
-        bookingStatus: "all",
-        roomType: "all",
-        occupancyType: "all",
       };
-      setFilters(resetFilters);
-      if (shouldRefresh) populateTable(0, resetFilters);
-    } else {
-      setFilters((p) => {
-        const updated = { ...p, [key]: val };
-        if (shouldRefresh) populateTable(0, updated);
-        return updated;
+
+      syncSelect("paymentStatus", paymentOptions, filters.paymentStatus, extPay);
+      syncSelect("bookingStatus", statusOptions, filters.bookingStatus, extStatus);
+      syncSelect("roomType", roomOptions, filters.roomType, extRoom);
+      syncSelect("occupancyType", occupancyOptions, filters.occupancyType, extOcc);
+      syncSelect("bookingSource", sourceOptions, filters.bookingSource, extSource);
+
+      emittedRef.current = filters;
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [
+    filters,
+    paymentOptions,
+    statusOptions,
+    roomOptions,
+    occupancyOptions,
+    sourceOptions,
+    setValue,
+    getValues,
+  ]);
+
+  const fetchStays = useCallback(
+    async (forPagination = false, overrideFilters = null) => {
+      const f = overrideFilters || filters;
+      const targetPage = forPagination === true ? pageRef.current + 1 : 1;
+      if (forPagination !== true) {
+        setLoading(true);
+      }
+
+      try {
+        const payload = {
+          page: targetPage,
+          pageSize: ROWS_PER_PAGE,
+          clinicId: 5,
+          type: "all",
+          dateFilter: f.dateFilter,
+          paymentStatus: f.paymentStatus,
+          bookingStatus: f.bookingStatus,
+          roomType: f.roomType,
+          occupancyType: f.occupancyType,
+          bookingSource: f.bookingSource,
+          fromDate: toIsoDate(f.fromDate),
+          toDate: toIsoDate(f.toDate),
+          includePast: f.includePast,
+          search: f.search?.trim() || null,
+        };
+        const res = await GetUpcomingStays(5, payload);
+        const dataNode = res?.data?.data;
+        const rows = dataNode?.data || [];
+        if (forPagination === true) {
+          setUpcomingStays((prev) => [...prev, ...rows]);
+        } else {
+          setUpcomingStays(rows);
+        }
+        setCount(dataNode?.totalRecords || 0);
+        if (dataNode?.summary) setSummary(dataNode.summary);
+        const fo = dataNode?.filterOptions;
+        const nextRooms = fo?.roomTypes || dataNode?.roomTypes;
+        if (fo || nextRooms) {
+          setFilterMeta((prev) => ({
+            roomTypes: nextRooms?.length
+              ? mergeUniqueStrings(prev.roomTypes, nextRooms)
+              : prev.roomTypes,
+            stayTypes: fo?.stayTypes?.length
+              ? mergeUniqueStrings(prev.stayTypes, fo.stayTypes)
+              : prev.stayTypes,
+            bookingStatuses: fo?.bookingStatuses?.length
+              ? mergeUniqueStrings(prev.bookingStatuses, fo.bookingStatuses)
+              : prev.bookingStatuses,
+            paymentStatuses: fo?.paymentStatuses?.length
+              ? mergeUniqueStrings(prev.paymentStatuses, fo.paymentStatuses)
+              : prev.paymentStatuses,
+            sources: fo?.sources?.length
+              ? mergeUniqueStrings(prev.sources, fo.sources)
+              : prev.sources,
+          }));
+        }
+        hasLoadedRef.current = true;
+      } catch (err) {
+        errorAlert("Unable to load wellness stay bookings.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [filters]
+  );
+
+  useEffect(() => {
+    GetNext24HoursArrivals(5)
+      .then((res) => setNext24HoursArrivals(res?.data?.data))
+      .catch(() => {});
+  }, [refreshTrigger]);
+
+  useEffect(() => {
+    handleSetPage(0);
+    fetchStays(false, filters);
+  }, [filters, refreshTrigger, fetchStays, handleSetPage]);
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+    if (filters.dateFilter !== "All") {
+      chips.push({ key: "dateFilter", label: `Period: ${filters.dateFilter}` });
+    }
+    if (filters.paymentStatus !== "all") {
+      chips.push({ key: "paymentStatus", label: `Payment: ${filters.paymentStatus}` });
+    }
+    if (filters.bookingStatus !== "all") {
+      chips.push({ key: "bookingStatus", label: `Status: ${filters.bookingStatus}` });
+    }
+    if (filters.roomType !== "all") {
+      chips.push({ key: "roomType", label: `Room: ${filters.roomType}` });
+    }
+    if (filters.occupancyType !== "all") {
+      chips.push({ key: "occupancyType", label: `Occupancy: ${filters.occupancyType}` });
+    }
+    if (filters.bookingSource !== "all") {
+      chips.push({ key: "bookingSource", label: `Source: ${filters.bookingSource}` });
+    }
+    if (filters.includePast) {
+      chips.push({ key: "includePast", label: "History: Past Included" });
+    }
+    if (filters.fromDate || filters.toDate) {
+      chips.push({
+        key: "dateRange",
+        label: `Dates: ${toIsoDate(filters.fromDate) || "…"} → ${toIsoDate(filters.toDate) || "…"}`,
       });
+    }
+    if (filters.search.trim()) {
+      chips.push({ key: "search", label: `Search: "${filters.search.trim()}"` });
+    }
+    return chips;
+  }, [filters]);
+
+  const clearChip = (key) => {
+    setPage(0);
+    if (key === "dateFilter") {
+      setFilters((p) => ({ ...p, dateFilter: "All" }));
+    } else if (key === "dateRange") {
+      setFilters((p) => ({ ...p, fromDate: null, toDate: null }));
+    } else if (key === "includePast") {
+      setFilters((p) => ({ ...p, includePast: false }));
+    } else if (key === "search") {
+      setFilters((p) => ({ ...p, search: "" }));
+    } else {
+      setFilters((p) => ({ ...p, [key]: "all" }));
     }
   };
 
-  const renderInput = (row, _index, header) => {
+  const resetAll = () => {
+    setPage(0);
+    setFilters(INITIAL_FILTERS);
+  };
+
+  const renderInput = (row, _idx, header) => {
     if (header === "bookingStatus") {
-      const status = row["bookingStatus"]?.trim() || "Pending";
-      
-      const statusConfig = {
-        Confirmed: {
-          pill: "text-emerald-700 border-emerald-500 bg-emerald-100",
-          dot: "bg-emerald-500"
-        },
-        Pending: {
-          pill: "text-amber-600 border-amber-400 bg-amber-100",
-          dot: "bg-amber-400"
-        },
-        Canceled: {
-          pill: "text-red-700 border-red-500 bg-red-100",
-          dot: "bg-red-500"
-        },
-        "Check-In": {
-          pill: "text-[#e7f5ed] border-[#3b4b3e] bg-[#3b4b3e]",
-          dot: "bg-emerald-400"
-        },
-        "Check-Out": {
-          pill: "text-teal-700 border-teal-500 bg-teal-100",
-          dot: "bg-teal-500"
-        },
-        Default: {
-          pill: "text-gray-600 border-gray-300 bg-gray-100",
-          dot: "bg-gray-400"
-        }
-      };
-
-      const config = statusConfig[status] || statusConfig.Default;
-
+      return <BookingStatusBadge status={row.bookingStatus} />;
+    }
+    if (header === "financials") {
+      return <BookingPaymentBadge status={row.financials} />;
+    }
+    if (header === "bookingSource") {
+      return <BookingSourceBadge source={row.bookingSource} />;
+    }
+    if (header === "customer") {
+      const initials = String(row.customer || "G")
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w[0] || "")
+        .join("")
+        .toUpperCase();
       return (
-        <span
-          className={`inline-flex items-center gap-1.5 justify-center px-4 py-1 uppercase text-[10px] font-bold rounded-2xl min-w-[100px] border ${config.pill}`}
-        >
-          <span className={`w-1.5 h-1.5 rounded-full ${config.dot}`} />
-          {status}
-        </span>
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#263d21] to-[#4a7c2c] text-white flex items-center justify-center text-[11px] font-black shrink-0">
+            {initials}
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold text-[#0f1f0f] truncate">
+              {row.customer || "Guest"}
+            </p>
+            <p className="text-[10px] text-gray-500 font-medium truncate">
+              {row.stayDetails || "Stay Reservation"}
+            </p>
+          </div>
+        </div>
       );
+    }
+    if (header === "checkInDate" || header === "checkOutDate") {
+      if (!row[header]) return "—";
+      const d = new Date(row[header]);
+      return isValid(d) ? format(d, "dd MMM yyyy") : row[header];
     }
     return row[header];
   };
 
-  useEffect(() => {
-    GetNext24HoursArrivals(5)
-      .then((res) => {
-        setNext24HoursArrivals(res.data.data);
-      })
-      .catch((err) => err);
-    populateTable();
-  }, [refreshTrigger]);
-
-  console.log("selectedRow", selectedRow);
+  const occPct = Number(summary?.occupancyPct ?? 0);
+  const kpiCards = [
+    {
+      label: "Upcoming Arrivals (24h)",
+      value: next24HoursArrivals?.next24HoursArrivalCount || 0,
+      sub: "Confirmed check-ins next 24 hrs",
+      icon: Clock,
+      dark: true,
+    },
+    {
+      label: "Room Occupancy",
+      value: `${occPct}%`,
+      sub: `${summary?.confirmedCount ?? 0} of ${summary?.totalRooms ?? 0} active room types`,
+      icon: BedDouble,
+    },
+    {
+      label: "Confirmed & Checked-In",
+      value: summary?.confirmedCount ?? 0,
+      sub: `${summary?.pendingCount ?? 0} pending approvals`,
+      icon: Hotel,
+    },
+    {
+      label: "Stay Revenue Value",
+      value: `₹${Number(summary?.totalRevenue ?? 0).toLocaleString("en-IN")}`,
+      sub: "Paid stays across active filter",
+      icon: IndianRupee,
+    },
+  ];
 
   return (
-    <div className="flex-1 flex flex-col px-2 min-h-screen  ">
-      <div className="flex flex-col h-full">
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0"
-        >
-          <div>
-            <h1 className="text-[24px] font-black text-[#002a24] tracking-tight leading-none mb-2 ">
-              Wellness Stay
-            </h1>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {activeFilterCount > 0 && (
-              <button
-                onClick={() => handleFilter("reset", null, true)}
-                className="flex items-center gap-1 text-[8px] font-black uppercase tracking-wide text-[#4c7c70] bg-[#d4e9ce] px-2 py-1 rounded-lg hover:bg-[#c4dfbd] transition-colors"
+    <div className="space-y-5">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {kpiCards.map((card, idx) => {
+          const IconComp = card.icon;
+          return (
+            <motion.div
+              key={card.label}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, delay: idx * 0.04 }}
+              className={`rounded-2xl p-4 flex items-center justify-between gap-3 ${
+                card.dark
+                  ? "bg-gradient-to-br from-[#263d21] via-[#1b3117] to-[#0f1f0f] text-white shadow-lg shadow-emerald-950/15"
+                  : "bg-white border border-[#dce6d5] text-[#0f1f0f] shadow-xs"
+              }`}
+            >
+              <div>
+                <p
+                  className={`text-[11px] font-bold uppercase tracking-wider ${
+                    card.dark ? "text-[#bef264]" : "text-gray-400"
+                  }`}
+                >
+                  {card.label}
+                </p>
+                <p className="text-2xl font-black tracking-tight mt-1">
+                  {typeof card.value === "number"
+                    ? card.value.toLocaleString("en-IN")
+                    : card.value}
+                </p>
+                <p
+                  className={`text-[10px] font-semibold mt-0.5 ${
+                    card.dark ? "text-white/70" : "text-gray-500"
+                  }`}
+                >
+                  {card.sub}
+                </p>
+              </div>
+              <div
+                className={`w-10 h-10 rounded-[6px] flex items-center justify-center shrink-0 ${
+                  card.dark
+                    ? "bg-[#a3e635]/15 border border-[#a3e635]/30 text-[#a3e635]"
+                    : "bg-[#f0fdf4] border border-[#bbf7d0] text-[#263d21]"
+                }`}
               >
-                <ResetIcon style={{ fontSize: 10 }} />
-                Reset Filters
-              </button>
-            )}
-          </div>
-        </motion.div>
+                <IconComp className="w-5 h-5" />
+              </div>
+            </motion.div>
+          );
+        })}
+      </section>
 
-        <div className="flex gap-2 mb-3 overflow-x-auto pb-0.5 shrink-0">
-          <SummaryCard
-            index={0}
-            title="Total Occupancy"
-            value="0%"
-            progress={0}
-          />
-          <SummaryCard
-            index={1}
-            title="Upcoming Arrivals"
-            value={next24HoursArrivals?.next24HoursArrivalCount || 0}
-            subtitle="Next 24 hours"
-            type="dark"
-          />
-          <SummaryCard
-            index={2}
-            title="Peak Revenue"
-            value="₹0.00"
-            trend="--"
-            type="silver"
-          />
+      <motion.section
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+        className="bg-white border border-[#dce6d5] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#eff4eb]">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex items-center gap-1.5 text-xs font-black text-[#0f1f0f] mr-1">
+              <SlidersHorizontal className="w-4 h-4 text-[#4a7c2c]" />
+              <span>Stay Booking</span>
+            </div>
+            {DATE_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => {
+                  setPage(0);
+                  setFilters((p) => ({
+                    ...p,
+                    dateFilter: preset,
+                    fromDate: null,
+                    toDate: null,
+                  }));
+                }}
+                className={`h-8 px-3 rounded-[6px] text-xs font-bold transition-colors ${
+                  filters.dateFilter === preset
+                    ? "bg-[#263d21] text-white"
+                    : "bg-[#f4f7f1] text-[#263d21] hover:bg-[#e5ede0]"
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setPage(0);
+                setFilters((p) => ({ ...p, includePast: !p.includePast }));
+              }}
+              className={`h-8 px-3 rounded-[6px] text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
+                filters.includePast
+                  ? "bg-[#4a7c2c] text-white border-[#4a7c2c]"
+                  : "bg-white text-[#263d21] border-[#dce6d5] hover:bg-[#f4f7f1]"
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>{filters.includePast ? "Past Stays Shown" : "Include Past Stays"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={resetAll}
+              className="h-8 px-3 rounded-[6px] bg-[#faf8f3] hover:bg-rose-50 border border-[#dce6d5] hover:border-rose-200 text-gray-700 hover:text-rose-700 text-xs font-bold transition-colors inline-flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+          </div>
         </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 5 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-[#fcfdfc] border border-[#d4e9ce] rounded px-4 py-2.5 mb-4 flex items-center justify-start gap-4 shadow-sm"
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            flushFormFilters();
+          }}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 items-center"
         >
-          <div className="flex items-center gap-6 divide-x divide-[#d4e9ce]/40">
-            <div className="flex flex-col gap-1 pr-1">
-              <span className="text-[14px] font-semibold capitalize text-[#6a9060]">Payment</span>
-              <div className="flex gap-1">
-                {["all", "paid", "unpaid"].map((opt) => (
-                  <button
-                    key={opt}
-                    onClick={() => handleFilter("paymentStatus", opt)}
-                    className={`px-5 py-1 rounded text-[12px] font-semibold capitalize transition-all ${
-                      filters.paymentStatus === opt
-                        ? "bg-[#003d33] text-white shadow-sm"
-                        : "text-[#4c7c70] bg-[#d4e9ce]/20"
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                ))}
-              </div>
+          <div className="xl:col-span-2 flex items-center gap-2">
+            <div className="flex-1 min-w-0">
+              <InputField
+                control={control}
+                name="search"
+                label="Search Guest, #ID, Room, Mobile..."
+                dontCapitalize
+              />
             </div>
-
-            <div className="flex flex-col gap-1 pl-6 pr-1">
-              <span className="text-[14px] font-semibold capitalize  text-[#6a9060]">Booking</span>
-              <div className="flex gap-1">
-                {["all", "confirmed", "pending"].map((opt) => (
-                  <button
-                    key={opt}
-                    onClick={() => handleFilter("bookingStatus", opt)}
-                    className={`px-5 py-1 rounded text-[12px] font-semibold capitalize transition-all ${
-                      filters.bookingStatus === opt
-                        ? "bg-[#003d33] text-white shadow-sm"
-                        : "text-[#4c7c70] bg-[#d4e9ce]/20"
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1 pl-6 pr-1">
-              <span className="text-[14px] font-semibold capitalize  text-[#6a9060]">Room Type</span>
-              <Select
-                value={filters.roomType}
-                onChange={(e) => handleFilter("roomType", e.target.value)}
-                displayEmpty
-                variant="standard"
-                disableUnderline
-                sx={{
-                  fontSize: "9px",
-                  fontWeight: 800,
-                  color: "#003d33",
-                  minWidth: 80,
-                  "& .MuiSelect-select": { py: 0 },
-                }}
-                MenuProps={{
-                  PaperProps: {
-                    sx: {
-                      "& .MuiMenuItem-root": {
-                        fontSize: "10px",
-                        fontWeight: 700,
-                        color: "#003d33",
-                        "&::before": { display: "none !important" },
-                      },
-                    },
-                  },
-                }}
-              >
-                {["all"].map((opt) => (
-                  <MenuItem key={opt} value={opt} sx={{ fontSize: "12px", fontWeight: 600 }}>
-                    {opt.toUpperCase()}
-                  </MenuItem>
-                ))}
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1 pl-6">
-              <span className="text-[14px] font-semibold capitalize text-[#6a9060]">Occupancy</span>
-              <ToggleButtonGroup
-                value={filters.occupancyType}
-                exclusive
-                onChange={(e, v) => v && handleFilter("occupancyType", v)}
-                size="small"
-                sx={{
-                  height: "24px",
-                  "& .MuiToggleButton-root": {
-                    border: "none !important",
-                    borderRadius: "5px !important",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    px: 1.5,
-                    color: "#6a9060",
-                    "&.Mui-selected": {
-                      background: "#003d33 !important",
-                      color: "white",
-                    },
-                  },
-                }}
-              >
-                <ToggleButton value="all">All</ToggleButton>
-                <ToggleButton value="Seperate"><PersonIcon style={{ fontSize: 11, marginRight: 2 }} />One</ToggleButton>
-                <ToggleButton value="Double"><PeopleIcon style={{ fontSize: 11, marginRight: 2 }} />Two</ToggleButton>
-              </ToggleButtonGroup>
-            </div>
+            <button
+              type="submit"
+              title="Apply search"
+              className="h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-[6px] bg-gradient-to-b from-[#2f4d28] to-[#20351a] hover:from-[#3d6332] hover:to-[#284221] text-white transition-all"
+            >
+              <Search className="w-4 h-4" />
+            </button>
           </div>
-
-          <div className="pl-4">
-            <CommonButton
-              type="button"
-              searchIcon={true}
-              onClick={() => populateTable()}
-              className="bg-[#003d33] text-white hover:bg-[#002a24] transition-all "
-              style={{ height: "32px" }}
+          <div>
+            <DropdownField
+              control={control}
+              name="roomType"
+              placeholder="Room Type"
+              dataArray={roomOptions}
             />
           </div>
-        </motion.div>
-
-        {activeFilterCount > 0 && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="flex flex-wrap gap-1.5 mb-2 shrink-0"
-          >
-            {Object.entries(filters).map(([key, val]) =>
-              val !== "all" ? (
-                <Chip
-                  key={key}
-                  label={`${key}: ${val}`}
-                  onDelete={() => handleFilter(key, "all", true)}
-                  size="small"
-                  sx={{
-                    fontSize: "8px",
-                    fontWeight: 800,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.08em",
-                    background: "#c8dfc2",
-                    color: "#002a24",
-                    "& .MuiChip-deleteIcon": {
-                      color: "#4c7c70",
-                      fontSize: "12px",
-                    },
-                    borderRadius: "7px",
-                    height: "22px",
-                  }}
-                />
-              ) : null,
-            )}
-          </motion.div>
-        )}
-
-        <div className="flex gap-2 h-full flex-1 overflow-hidden">
-          <div className="flex-1 transition-all duration-300">
-            {loadingSpinner && (
-              <div className="my-32 flex justify-center items-center flex-1">
-                <LoadingSpinner />
-              </div>
-            )}
-            {upcomingStays?.length > 0 ? (
-              <main className=" flex-1 h-full">
-                <CommonPaginationTable
-                  dataResult={upcomingStays}
-                  page={page}
-                  rowsPerPage={rowsPerPage}
-                  setPage={setPage}
-                  count={count}
-                  setCount={setCount}
-                  setRowsPerPage={setRowsPerPage}
-                  tableClass={"h-[420px] lg:h-[760px] border cursor-pointer"}
-                  setDataResult={setUpcomingStays}
-                  populateTable={populateTable}
-                  renderInput={renderInput}
-                  editableColumns={["bookingStatus"]}
-                  handleSelectedRow={(row) => {
-                    setSelectedRow(row);
-                    if (onSelect) onSelect(row);
-                  }}
-                  customRowBgColor={"#cde8b8"}
-                  removeHeaders={[
-                    "bookingId",
-                    "patientId",
-                    "doctor",
-                    "twinsharing",
-                    "financials",
-                    "petFriendly",
-                    "daysRemaining",
-                    "images",
-                    "amount",
-                    "isRefund",
-                    "paymentFor",
-                    "familyMembers"
-                  ]}
-                />
-              </main>
-            ) : (
-              <>
-                {!loadingSpinner && (
-                  <div className="my-32 text-center flex-1 text-sm font-semibold">
-                    No Records Found
-                    <span className="animate-pulse">...</span>
-                  </div>
-                )}
-              </>
-            )}
+          <div>
+            <DropdownField
+              control={control}
+              name="occupancyType"
+              placeholder="Occupancy"
+              dataArray={occupancyOptions}
+            />
           </div>
-
-          <div className="w-[350px] xl:w-[400px] h-full hidden lg:block shrink-0">
-            {selectedRow ? (
-              <div className="h-full animate-in fade-in slide-in-from-right duration-300">
-                <StayDetailView
-                  selectedBooking={selectedRow}
-                  onClose={() => {
-                    setSelectedRow(null);
-                    if (onSelect) onSelect(null);
-                  }}
-                  onSuccess={populateTable}
-                />
-              </div>
-            ) : (
-              <EmptyDetailView />
-            )}
+          <div>
+            <DropdownField
+              control={control}
+              name="paymentStatus"
+              placeholder="Payment"
+              dataArray={paymentOptions}
+            />
           </div>
-        </div>
-      </div>
+          <div>
+            <DropdownField
+              control={control}
+              name="bookingStatus"
+              placeholder="Status"
+              dataArray={statusOptions}
+            />
+          </div>
+          <div>
+            <DropdownField
+              control={control}
+              name="bookingSource"
+              placeholder="Source"
+              dataArray={sourceOptions}
+            />
+          </div>
+          <div>
+            <DatePickerField
+              control={control}
+              name="fromDate"
+              label="From"
+              inputFormat="dd-MM-yyyy"
+            />
+          </div>
+          <div>
+            <DatePickerField
+              control={control}
+              name="toDate"
+              label="To"
+              inputFormat="dd-MM-yyyy"
+            />
+          </div>
+        </form>
 
+        <ActiveFilterChips chips={activeChips} onRemove={clearChip} />
+      </motion.section>
 
+      <motion.section
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        className="bg-white border border-[#dce6d5] rounded-2xl p-4 sm:p-5 shadow-sm"
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          {loading && !hasLoadedRef.current ? (
+            <motion.div
+              key="stay-skeleton"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+            >
+              <BookingTableSkeleton />
+            </motion.div>
+          ) : upcomingStays?.length > 0 ? (
+            <motion.div
+              key="stay-table"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
+            >
+              <CommonPaginationTable
+                tableHeading="Wellness Stay Reservations — click any row to manage check-in/out or refund"
+                dataResult={upcomingStays}
+                page={page}
+                rowsPerPage={ROWS_PER_PAGE}
+                setPage={handleSetPage}
+                count={count}
+                tableClass="max-h-[540px] cursor-pointer"
+                populateTable={(forPagination) =>
+                  fetchStays(forPagination === true, filters)
+                }
+                renderInput={renderInput}
+                editableColumns={[
+                  "bookingStatus",
+                  "financials",
+                  "bookingSource",
+                  "customer",
+                  "checkInDate",
+                  "checkOutDate",
+                ]}
+                handleSelectedRow={(row) => setSelectedRow(row)}
+                customRowBgColor="#e7f5e1"
+                removeHeaders={[
+                  "bookingId",
+                  "patientId",
+                  "doctor",
+                  "twinsharing",
+                  "petFriendly",
+                  "daysRemaining",
+                  "images",
+                  "amount",
+                  "isRefund",
+                  "paymentFor",
+                  "familyMembers",
+                  "own",
+                  "stayDetails",
+                ]}
+              />
+            </motion.div>
+          ) : !loading ? (
+            <motion.div
+              key="stay-empty"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
+              className="py-16 text-center bg-[#f8faf6] rounded-2xl border border-dashed border-[#cddbc5]"
+            >
+              <Hotel className="w-10 h-10 text-[#4a7c2c]/50 mx-auto mb-2" />
+              <p className="text-sm font-extrabold text-[#0f1f0f]">
+                No Wellness Stay Bookings Found
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                Try changing room type, occupancy, date filter, or include past stays.
+              </p>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="stay-loading"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+            >
+              <BookingTableSkeleton />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.section>
+
+      <Drawer
+        anchor="right"
+        open={Boolean(selectedRow)}
+        onClose={() => setSelectedRow(null)}
+        PaperProps={{
+          sx: {
+            width: "100%",
+            maxWidth: { xs: "100%", sm: 460 },
+            backgroundColor: "#f4f7f1",
+          },
+        }}
+      >
+        <StayDetailView
+          selectedBooking={selectedRow}
+          onClose={() => setSelectedRow(null)}
+          onSuccess={() => {
+            setSelectedRow(null);
+            setPage(0);
+            fetchStays(false, filters);
+          }}
+        />
+      </Drawer>
     </div>
   );
 }

@@ -4,8 +4,15 @@ import NavigateNextIcon from "@mui/icons-material/NavigateNext";
 import { Box, Modal } from "@mui/material";
 import { format } from "date-fns";
 import { AnimatePresence, motion } from "framer-motion";
-import { Banknote, Calendar, Clock, User } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  AlertCircle,
+  Banknote,
+  Calendar,
+  Clock,
+  Info,
+  User,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import * as yup from "yup";
 import { useAuth } from "../../../../context/AuthContext";
@@ -32,18 +39,10 @@ import { errorAlert, successAlert } from "../../../common/toast/CustomToast";
 import AddPatientModal from "../../opdBooking/AddPatientModal";
 import { RedirectToSabPaisa } from "../../opdBooking/RedirectToSabPaisa";
 
-const NATURE_THERAPY_PRICE_MAP = {
-  114: { single: 400, group: 200, bulk: 100 },
-  111: { single: 750, group: 500, bulk: 250 },
-  110: { single: 750, group: 500, bulk: 250 },
-  115: { single: 400, group: 200, bulk: 100 },
-  112: { single: 400, group: 200, bulk: 100 },
-  113: { single: 750, group: 500, bulk: 250 },
-};
-
-const DEFAULT_THERAPY_PRICING = { single: 1000, group: 750, bulk: 500 };
-
-const resolveTherapyPricing = (therapy, origin) => {
+/**
+ * Resolves single, group (2-5), and bulk (5+) per-person pricing from API therapy charges.
+ */
+export const resolveTherapyPricing = (therapy, origin) => {
   if (
     therapy?.pricing &&
     !Array.isArray(therapy.pricing) &&
@@ -65,30 +64,23 @@ const resolveTherapyPricing = (therapy, origin) => {
   }
 
   const baseCharges = Number(therapy?.charges) || 0;
-
-  if (origin === "Yoga Therapy") {
-    if (baseCharges > 0) {
-      return {
-        single: baseCharges,
-        group: Math.max(1, Math.round(baseCharges * 0.75)),
-        bulk: Math.max(1, Math.round(baseCharges * 0.5)),
-      };
-    }
-    return DEFAULT_THERAPY_PRICING;
+  if (baseCharges <= 0) {
+    return { single: 0, group: 0, bulk: 0 };
   }
 
-  const mapped = NATURE_THERAPY_PRICE_MAP[therapy?.serviceId];
-  if (mapped) return mapped;
-
-  if (baseCharges > 0) {
+  if (origin === "Yoga Therapy") {
     return {
       single: baseCharges,
-      group: Math.max(1, Math.round(baseCharges * 0.5)),
-      bulk: Math.max(1, Math.round(baseCharges * 0.25)),
+      group: Math.max(1, Math.round(baseCharges * 0.75)),
+      bulk: Math.max(1, Math.round(baseCharges * 0.5)),
     };
   }
 
-  return DEFAULT_THERAPY_PRICING;
+  return {
+    single: baseCharges,
+    group: Math.max(1, Math.round(baseCharges * 0.5)),
+    bulk: Math.max(1, Math.round(baseCharges * 0.25)),
+  };
 };
 
 const getPricePerPerson = (pricing, totalPeople) => {
@@ -180,18 +172,105 @@ const formatTime = (timeStr) => {
   return timeStr;
 };
 
+export const resolvePatientGender = (person) => {
+  if (!person) return "";
+  const raw = typeof person === "string" ? person : person.gender || "";
+  const g = String(raw).toLowerCase().trim();
+  if (!g) return "";
+  if (g.startsWith("f") || g.includes("female")) return "female";
+  if (g.startsWith("m") && !g.includes("fe")) return "male";
+  return g;
+};
+
+const getRoomNamesText = (therapy) =>
+  String(therapy?.roomNames ?? therapy?.roomName ?? "").trim();
+
+export const getTherapyGenderRestriction = (therapy) => {
+  if (!therapy) return null;
+  const roomText = getRoomNamesText(therapy);
+  if (!roomText) return null;
+
+  const lower = roomText.toLowerCase();
+  if (/\b(both|all|any)\b/.test(lower)) return null;
+
+  const hasFemale = /(?:^|[^a-z])female/i.test(roomText);
+  const hasMale = /(?:^|[^a-z])male/i.test(roomText);
+  if (hasFemale && !hasMale) return "female";
+  if (hasMale && !hasFemale) return "male";
+  return null;
+};
+
+const hasRoomNamesGenderRule = (therapy) => {
+  const roomText = getRoomNamesText(therapy);
+  if (!roomText) return true;
+  if (/\b(both|all|any)\b/i.test(roomText)) return false;
+  return (
+    /(?:^|[^a-z])female/i.test(roomText) ||
+    /(?:^|[^a-z])male/i.test(roomText)
+  );
+};
+
+const getSlotGenderRestrictionType = (slot) => {
+  const msg = String(slot?.genderMessage || "")
+    .toLowerCase()
+    .trim();
+  if (!msg) return null;
+  if (/\b(both|all|any)\b/.test(msg)) return "both";
+  if (/\b(female|females|women|woman|ladies)\b/.test(msg)) return "female";
+  if (/\b(male|males|men|man|gents)\b/.test(msg)) return "male";
+  return "restricted";
+};
+
+export const isGenderAllowed = (
+  slot,
+  patient,
+  requiredGender = null,
+  enforceSlotGender = true,
+) => {
+  const patientGender = resolvePatientGender(patient);
+
+  if (requiredGender) {
+    if (!patient) return true;
+    if (!patientGender) return false;
+    if (patientGender !== requiredGender) return false;
+  }
+
+  if (!enforceSlotGender || !slot) return true;
+  const slotRestriction = getSlotGenderRestrictionType(slot);
+  if (!slotRestriction || slotRestriction === "both") return true;
+
+  if (!patient) return true;
+  if (!patientGender) return false;
+  if (slotRestriction === "restricted") return false;
+  return slotRestriction === patientGender;
+};
+
+const formatGenderLabel = (gender) => {
+  if (gender === "female") return "Female";
+  if (gender === "male") return "Male";
+  if (!gender) return "";
+  return gender.charAt(0).toUpperCase() + gender.slice(1);
+};
+
 const getSlotAvailableCapacity = (slot) => {
   if (!slot || typeof slot.maxBookings !== "number") return null;
   return Math.max(0, slot.maxBookings - (slot.bookingCount || 0));
 };
 
-const getDisabledReasonBadge = ({ isTimePast, isFull, genderOk, genderMessage }) => {
+const getDisabledReasonBadge = ({
+  isTimePast,
+  isFull,
+  genderOk,
+  genderMessage,
+  requiredGender,
+}) => {
   if (isTimePast) return "Time passed";
   if (isFull) return "Full";
   if (genderOk === false) {
     const msg = String(genderMessage || "").toLowerCase();
-    if (msg.includes("female")) return "Female only";
-    if (msg.includes("male")) return "Male only";
+    if (/\bfemale\b/.test(msg) || requiredGender === "female")
+      return "Female only";
+    if (/\bmale\b/.test(msg) || requiredGender === "male") return "Male only";
     return "Restricted";
   }
   return null;
@@ -203,6 +282,7 @@ function TimeSlotChip({
   onSelect,
   isTimePast = false,
   requestedPersons = 0,
+  requiredGender = null,
 }) {
   const availableCapacity = getSlotAvailableCapacity(slot);
   const isFull = availableCapacity !== null && availableCapacity <= 0;
@@ -229,8 +309,15 @@ function TimeSlotChip({
         isFull,
         genderOk: slot.genderOk,
         genderMessage: slot.genderMessage,
+        requiredGender,
       })
     : null;
+  const restrictedFallback =
+    requiredGender === "female"
+      ? "This therapy is only for Female patients"
+      : requiredGender === "male"
+        ? "This therapy is only for Male patients"
+        : "Not allowed for selected patient gender";
   return (
     <button
       type="button"
@@ -240,7 +327,7 @@ function TimeSlotChip({
         isTimePast
           ? "This time slot has already passed"
           : slot.genderOk === false
-            ? slot.genderMessage || "Not allowed for selected patient gender"
+            ? slot.genderMessage || restrictedFallback
             : isFull
               ? "No capacity remaining"
               : exceedsChipCapacity
@@ -268,7 +355,7 @@ function TimeSlotChip({
           {formatTime(slot.slotEndTime)}
         </span>
       </span>
-      {availableCapacity !== null && (
+      {(availableCapacity !== null || disabledReason) && (
         <span
           className={`text-[9px] font-medium ${
             isSelected
@@ -281,7 +368,9 @@ function TimeSlotChip({
           {disabledReason
             ? isFull
               ? "Full"
-              : `${availableCapacity} left • ${disabledReason}`
+              : availableCapacity !== null
+                ? `${availableCapacity} left • ${disabledReason}`
+                : disabledReason
             : exceedsChipCapacity
               ? `Only ${availableCapacity} left`
               : `${displayRemaining} left`}
@@ -299,8 +388,8 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
   const [slotError, setSlotError] = useState("");
   const [isPaymentPending, setIsPaymentPending] = useState(false);
   const [openAddPatient, setOpenAddPatient] = useState(false);
-  const [patientOptions, setPatientOptions] = useState([]);
-  const [therapySlots, setTherapySlots] = useState([]);
+  const [rawPatients, setRawPatients] = useState([]);
+  const [rawTherapySlots, setRawTherapySlots] = useState([]);
   const [isSlotsLoading, setIsSlotsLoading] = useState(false);
   const [capacityWarning, setCapacityWarning] = useState("");
   const { setIsLoading } = useLoader();
@@ -312,6 +401,7 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
     handleSubmit,
     watch,
     setValue,
+    getValues,
     formState: { errors },
     reset,
   } = useForm({
@@ -339,14 +429,91 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
   const noOfPerson = watch("noOfPerson");
   const termsAccepted = watch("termsAccepted");
 
-  const isGenderAllowed = (slot, patient) => {
-    if (!patient || !patient.gender) return true;
-    const g = String(patient.gender).toLowerCase().trim();
-    const patientGender = g.startsWith("f") ? "female" : g.startsWith("m") ? "male" : g;
-    const msg = String(slot.genderMessage || "").toLowerCase();
-    if (!msg || msg.includes("both")) return true;
-    return msg.split(/[^a-z]+/).includes(patientGender);
-  };
+  const requiredGender = useMemo(
+    () => getTherapyGenderRestriction(therapy),
+    [therapy],
+  );
+  const enforceSlotGender = useMemo(
+    () => hasRoomNamesGenderRule(therapy),
+    [therapy],
+  );
+  const requiredGenderLabel = formatGenderLabel(requiredGender);
+  const patientGender = resolvePatientGender(patientFid);
+  const patientGenderLabel = formatGenderLabel(patientGender);
+
+  const isMissingRequiredGender = Boolean(
+    requiredGender && patientFid && !patientGender,
+  );
+  const isTherapyGenderMismatch = Boolean(
+    requiredGender &&
+    patientFid &&
+    patientGender &&
+    patientGender !== requiredGender,
+  );
+
+  const therapyGenderErrorMsg = isMissingRequiredGender
+    ? `Selected patient (${patientFid.fullName || patientFid.label}) does not have a gender specified. ${therapy?.serviceName || "This therapy"} is only for ${requiredGenderLabel} patients.`
+    : isTherapyGenderMismatch
+      ? `Selected patient (${patientFid.fullName || patientFid.label} • ${patientGenderLabel}) is not eligible. ${therapy?.serviceName || "This therapy"} is strictly for ${requiredGenderLabel} patients only.`
+      : "";
+
+  const patientOptions = useMemo(() => {
+    if (!requiredGender) return rawPatients;
+    return [...rawPatients].sort((a, b) => {
+      const aMatch = resolvePatientGender(a) === requiredGender ? 0 : 1;
+      const bMatch = resolvePatientGender(b) === requiredGender ? 0 : 1;
+      return aMatch - bMatch;
+    });
+  }, [rawPatients, requiredGender]);
+
+  const therapySlots = useMemo(() => {
+    const slotByStartTime = new Map();
+    rawTherapySlots.forEach((s) => {
+      if (!s?.startTime) return;
+      const existing = slotByStartTime.get(s.startTime);
+      if (!existing) {
+        slotByStartTime.set(s.startTime, s);
+        return;
+      }
+
+      const sGenderOk = isGenderAllowed(
+        s,
+        patientFid,
+        requiredGender,
+        enforceSlotGender,
+      )
+        ? 1
+        : 0;
+      const existingGenderOk = isGenderAllowed(
+        existing,
+        patientFid,
+        requiredGender,
+        enforceSlotGender,
+      )
+        ? 1
+        : 0;
+      if (sGenderOk !== existingGenderOk) {
+        if (sGenderOk > existingGenderOk) {
+          slotByStartTime.set(s.startTime, s);
+        }
+        return;
+      }
+
+      const cap =
+        getSlotAvailableCapacity(s) ?? Number.MAX_SAFE_INTEGER;
+      const existingCap =
+        getSlotAvailableCapacity(existing) ?? Number.MAX_SAFE_INTEGER;
+      if (cap > existingCap) {
+        slotByStartTime.set(s.startTime, s);
+      }
+    });
+
+    const uniqueData = Array.from(slotByStartTime.values());
+    uniqueData.sort((a, b) =>
+      (a.startTime || "").localeCompare(b.startTime || ""),
+    );
+    return uniqueData;
+  }, [rawTherapySlots, patientFid, requiredGender, enforceSlotGender]);
 
   const isSlotTimeInPast = (startTime, dateValue) => {
     if (!dateValue || !startTime) return false;
@@ -362,10 +529,18 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
   };
 
   const doctorSlots = therapySlots.map((s) => {
-    const genderOk = isGenderAllowed(s, patientFid);
+    const genderOk = isGenderAllowed(
+      s,
+      patientFid,
+      requiredGender,
+      enforceSlotGender,
+    );
     const availableCapacity = getSlotAvailableCapacity(s);
-    const hasCapacity = availableCapacity === null ? true : availableCapacity > 0;
+    const hasCapacity =
+      availableCapacity === null ? true : availableCapacity > 0;
     const isTimePast = isSlotTimeInPast(s.startTime, fromDate);
+    const baseAvailable =
+      String(s.status || "").toLowerCase() === "available" && hasCapacity;
     return {
       ...s,
       slotStartTime: s.startTime,
@@ -373,10 +548,8 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
       availableCapacity,
       genderOk,
       isTimePast,
-      isAvailable:
-        String(s.status || "").toLowerCase() === "available" &&
-        hasCapacity &&
-        genderOk,
+      baseAvailable,
+      isAvailable: baseAvailable && genderOk,
     };
   });
 
@@ -393,11 +566,20 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
     : null;
 
   const bookableCapacities = doctorSlots
-    .filter((s) => s.isAvailable && !s.isTimePast && s.availableCapacity !== null)
+    .filter(
+      (s) => s.isAvailable && !s.isTimePast && s.availableCapacity !== null,
+    )
     .map((s) => s.availableCapacity);
 
   const maxDayAvailableCapacity =
     bookableCapacities.length > 0 ? Math.max(...bookableCapacities) : null;
+
+  const hasAnyRawSlotWithCapacity = doctorSlots.some(
+    (s) =>
+      s.baseAvailable &&
+      !s.isTimePast &&
+      (s.availableCapacity === null || s.availableCapacity > 0),
+  );
 
   const hasAnyBookableSlot = doctorSlots.some(
     (s) =>
@@ -407,12 +589,18 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
   );
 
   const noCapacityRemains =
-    !isSlotsLoading && Boolean(fromDate) && !hasAnyBookableSlot;
+    !isSlotsLoading && Boolean(fromDate) && !hasAnyRawSlotWithCapacity;
+
+  const noGenderCompatibleSlot =
+    !isSlotsLoading &&
+    Boolean(fromDate) &&
+    hasAnyRawSlotWithCapacity &&
+    !hasAnyBookableSlot;
 
   const activeAvailableCapacity =
     selectedSlotCapacity !== null
       ? selectedSlotCapacity
-      : noCapacityRemains
+      : noCapacityRemains || noGenderCompatibleSlot
         ? 0
         : maxDayAvailableCapacity;
 
@@ -434,7 +622,10 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
 
   const isBookingDisabled =
     !termsAccepted ||
+    isTherapyGenderMismatch ||
+    isMissingRequiredGender ||
     noCapacityRemains ||
+    noGenderCompatibleSlot ||
     (selectedSlotCapacity !== null && selectedSlotCapacity <= 0) ||
     exceedsSelectedCapacity ||
     requestedPersons < 1;
@@ -480,11 +671,16 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
     if (
       selectedTimeSlot &&
       patientFid &&
-      !isGenderAllowed(selectedTimeSlot, patientFid)
+      !isGenderAllowed(
+        selectedTimeSlot,
+        patientFid,
+        requiredGender,
+        enforceSlotGender,
+      )
     ) {
       setSelectedTimeSlot(null);
     }
-  }, [patientFid]);
+  }, [patientFid, requiredGender, enforceSlotGender, selectedTimeSlot]);
 
   useEffect(() => {
     if (!therapy) return;
@@ -506,8 +702,8 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
   useEffect(() => {
     setSelectedTimeSlot(null);
     setSlotError("");
-    if(patientFid?.userId){
-      getServicesByClinicId(5,patientFid?.userId)
+    if (patientFid?.userId) {
+      getServicesByClinicId(5, patientFid?.userId)
         .then((res) => {
           const data = res?.data?.data;
           if (data?.length) {
@@ -523,38 +719,49 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
         })
         .catch((error) => console.error(error));
     }
-  }, [setValue,patientFid?.userId]);
+  }, [setValue, patientFid?.userId]);
 
   const handleGetPatientData = () => {
+    if (!user?.userId) return;
     getPatientDataByMobileNo(user?.mobileNo, user.userId, "IPD", 5)
       .then((res) => {
         const data = res?.data?.data || [];
-        const filterData = data.find(
-          (item) => String(item.patientId) === String(user?.userId),
-        );
         if (data?.length) {
-          setPatientOptions(
-            data.map((d) => ({
+          const formatted = data.map((d) => {
+            const fullName = `${d.firstName || ""} ${d.lastName || ""}`.trim();
+            const normGender = resolvePatientGender(d);
+            const genderDisplay = d.gender
+              ? String(d.gender).trim()
+              : formatGenderLabel(normGender);
+            const optionId = d.patientId ?? d.userId ?? d.id;
+            return {
               ...d,
-              id: d.patientId,
-              value: d.patientId,
-              label: `${d.firstName || ""} ${d.lastName || ""}`.trim(),
-            })),
+              id: optionId,
+              value: optionId,
+              fullName,
+              gender: genderDisplay,
+              label: genderDisplay
+                ? `${fullName} (${genderDisplay})`
+                : fullName,
+            };
+          });
+          setRawPatients(formatted);
+
+          const selfPatient = formatted.find(
+            (item) =>
+              String(item.patientId ?? item.userId) === String(user?.userId),
           );
-          if (filterData) {
-            setValue(
-              "fullName",
-              `${filterData.firstName || ""} ${filterData.lastName || ""}`.trim(),
-              { shouldValidate: true },
-            );
-            setValue("email", filterData.emailId || "", {
-              shouldValidate: true,
-            });
-            setValue("mobile", String(filterData.mobileNo || ""), {
-              shouldValidate: true,
-            });
-            setValue("city", filterData.city || "", { shouldValidate: true });
+          const currentSelected = getValues("patientFid");
+          if (selfPatient && !currentSelected) {
+            const selfMatchesTherapy =
+              !requiredGender ||
+              resolvePatientGender(selfPatient) === requiredGender;
+            if (selfMatchesTherapy) {
+              setValue("patientFid", selfPatient, { shouldValidate: true });
+            }
           }
+        } else {
+          setRawPatients([]);
         }
       })
       .catch((error) => console.error(error));
@@ -562,7 +769,9 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
 
   useEffect(() => {
     if (patientFid !== null && patientFid !== undefined) {
-      setValue("fullName", patientFid.label, { shouldValidate: true });
+      setValue("fullName", patientFid.fullName || patientFid.label || "", {
+        shouldValidate: true,
+      });
       setValue("mobile", String(patientFid.mobileNo || ""), {
         shouldValidate: true,
       });
@@ -601,7 +810,6 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
     }
   }, [servicesOptions, therapy, setValue]);
 
-
   useEffect(() => {
     if (
       !open ||
@@ -609,7 +817,7 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
       !fromDate ||
       isNaN(new Date(fromDate).getTime())
     ) {
-      setTherapySlots([]);
+      setRawTherapySlots([]);
       return;
     }
 
@@ -620,27 +828,12 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
 
     TherapySlots(therapy.serviceId, activeDate)
       .then((res) => {
-        console.log("therapy slots", res?.data?.data);
         const data = Array.isArray(res?.data?.data) ? res?.data?.data : [];
-        const slotByStartTime = new Map();
-        data.forEach((s) => {
-          if (!s?.startTime) return;
-          const existing = slotByStartTime.get(s.startTime);
-          const cap = getSlotAvailableCapacity(s) ?? 0;
-          const existingCap = existing ? getSlotAvailableCapacity(existing) ?? 0 : -1;
-          if (!existing || cap > existingCap) {
-            slotByStartTime.set(s.startTime, s);
-          }
-        });
-        const uniqueData = Array.from(slotByStartTime.values());
-        uniqueData.sort((a, b) =>
-          (a.startTime || "").localeCompare(b.startTime || ""),
-        );
-        setTherapySlots(uniqueData);
+        setRawTherapySlots(data);
       })
       .catch((error) => {
         console.error("therapy slots error", error);
-        setTherapySlots([]);
+        setRawTherapySlots([]);
       })
       .finally(() => setIsSlotsLoading(false));
   }, [open, therapy?.serviceId, fromDate]);
@@ -649,6 +842,24 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
     if (!user) {
       errorAlert("login first");
       return;
+    }
+    if (requiredGender) {
+      if (!patientFid) {
+        errorAlert("Please select a patient");
+        return;
+      }
+      if (!patientGender) {
+        const msg = `Selected patient's gender is missing. This therapy is only for ${requiredGenderLabel} patients.`;
+        setSlotError(msg);
+        errorAlert(msg);
+        return;
+      }
+      if (patientGender !== requiredGender) {
+        const msg = `This therapy is strictly for ${requiredGenderLabel} patients only. Please select a ${requiredGenderLabel} patient.`;
+        setSlotError(msg);
+        errorAlert(msg);
+        return;
+      }
     }
     if (!selectedTimeSlot) {
       setSlotError("Please select a time slot");
@@ -660,7 +871,10 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
       errorAlert("Selected slot has no room assigned. Please re-select.");
       return;
     }
-    if (noCapacityRemains || (selectedSlotCapacity !== null && selectedSlotCapacity <= 0)) {
+    if (
+      noCapacityRemains ||
+      (selectedSlotCapacity !== null && selectedSlotCapacity <= 0)
+    ) {
       const msg = "No capacity remaining for the selected slot.";
       setSlotError(msg);
       errorAlert(msg);
@@ -671,19 +885,34 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
       errorAlert("At least 1 person is required.");
       return;
     }
-    if (activeAvailableCapacity !== null && requestedCount > activeAvailableCapacity) {
+    if (
+      activeAvailableCapacity !== null &&
+      requestedCount > activeAvailableCapacity
+    ) {
       const msg = `Only ${activeAvailableCapacity} person(s) available for the selected slot.`;
       setSlotError(msg);
       errorAlert(msg);
       return;
     }
     setSlotError("");
-    if (!isGenderAllowed(selectedTimeSlot, patientFid)) {
-      const msg = selectedTimeSlot?.genderMessage || "Slot not allowed for this patient's gender";
+    if (
+      !isGenderAllowed(
+        selectedTimeSlot,
+        patientFid,
+        requiredGender,
+        enforceSlotGender,
+      )
+    ) {
+      const msg =
+        selectedTimeSlot?.genderMessage ||
+        (requiredGender
+          ? `This therapy is only for ${requiredGenderLabel} patients`
+          : "Slot not allowed for this patient's gender");
       setSlotError(msg);
       errorAlert(msg);
       return;
     }
+    const parsedDuration = parseInt(therapy?.duration, 10);
     const saveObj = {
       role: patientFid?.userId === user?.userId ? "self" : "other",
       userId: patientFid?.userId,
@@ -692,6 +921,10 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
       clinicFid: 5,
       no_Of_Person: parseInt(data.noOfPerson, 10) || 1,
       No_Of_Sessions: 1,
+      Duration:
+        Number.isFinite(parsedDuration) && parsedDuration > 0
+          ? parsedDuration
+          : null,
       TherapyName: therapy?.serviceName,
       doctorFid: null,
       fromDate: format(new Date(data.fromDate), "yyyy-MM-dd"),
@@ -801,16 +1034,29 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
             >
               <div className="relative bg-[#f8fafc] rounded-xl shadow-2xl border border-slate-200 overflow-hidden">
                 <div className="sticky top-0 z-20 bg-white border-b border-slate-200 px-4 sm:px-6 py-3 shadow-sm flex items-center justify-between">
-                  <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
-                    <span className="bg-emerald-50 p-1.5 rounded-lg flex items-center justify-center">
-                      <Event
-                        sx={{ fontSize: 20, color: "var(--booking-primary)" }}
-                      />
-                    </span>
-                    {origin === "Yoga Therapy"
-                      ? "Book Yoga Therapy"
-                      : "Book Nature Therapy"}
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                      <span className="bg-emerald-50 p-1.5 rounded-lg flex items-center justify-center">
+                        <Event
+                          sx={{ fontSize: 20, color: "var(--booking-primary)" }}
+                        />
+                      </span>
+                      {origin === "Yoga Therapy"
+                        ? "Book Yoga Therapy"
+                        : "Book Nature Therapy"}
+                    </h2>
+                    {requiredGender && (
+                      <span
+                        className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                          requiredGender === "female"
+                            ? "bg-pink-50 text-pink-700 border-pink-200"
+                            : "bg-sky-50 text-sky-700 border-sky-200"
+                        }`}
+                      >
+                        {requiredGenderLabel} Only
+                      </span>
+                    )}
+                  </div>
                   <CancelButtonModal onClick={handleClose} />
                 </div>
 
@@ -836,6 +1082,23 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
                           </div>
 
                           <div className="p-5 space-y-4">
+                            {requiredGender && !therapyGenderErrorMsg && (
+                              <div
+                                className={`rounded-lg px-3 py-2 border text-xs font-medium flex items-start gap-2 ${
+                                  requiredGender === "female"
+                                    ? "bg-pink-50 border-pink-200 text-pink-800"
+                                    : "bg-sky-50 border-sky-200 text-sky-800"
+                                }`}
+                              >
+                                <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                                <span>
+                                  {patientFid
+                                    ? `Eligible patient selected for this ${requiredGenderLabel}-only therapy.`
+                                    : `${requiredGenderLabel} Only Therapy: Please select a ${requiredGenderLabel} patient or click "+ Add Patient".`}
+                                </span>
+                              </div>
+                            )}
+
                             <div className="flex flex-col">
                               <DropdownField
                                 control={control}
@@ -850,6 +1113,16 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
                                 <p className="text-red-500 text-[10px] mt-1 ml-1">
                                   {errors.patientFid.message}
                                 </p>
+                              )}
+                              {therapyGenderErrorMsg && (
+                                <div className="mt-2 rounded-lg px-3 py-2 bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium flex items-start gap-2">
+                                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                                  <span>
+                                    {therapyGenderErrorMsg} Please select a{" "}
+                                    {requiredGenderLabel} patient or click
+                                    &ldquo;+ Add Patient&rdquo;.
+                                  </span>
+                                </div>
                               )}
                             </div>
 
@@ -963,11 +1236,16 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
                                   error={errors.noOfPerson}
                                   disabled={
                                     noCapacityRemains ||
+                                    isTherapyGenderMismatch ||
+                                    isMissingRequiredGender ||
+                                    noGenderCompatibleSlot ||
                                     (selectedSlotCapacity !== null &&
                                       selectedSlotCapacity <= 0)
                                   }
                                   onKeyDown={(e) => {
-                                    if (["-", "+", "e", "E", "."].includes(e.key))
+                                    if (
+                                      ["-", "+", "e", "E", "."].includes(e.key)
+                                    )
                                       e.preventDefault();
                                   }}
                                   inputProps={{
@@ -990,17 +1268,33 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
                                     {capacityWarning}
                                   </p>
                                 )}
-                                {exceedsSelectedCapacity && activeAvailableCapacity > 0 && (
-                                  <p className="text-red-500 text-[10px] mt-1 ml-1 font-semibold">
-                                    Requested {requestedPersons} person(s) exceeds available capacity ({activeAvailableCapacity} remaining).
+                                {exceedsSelectedCapacity &&
+                                  activeAvailableCapacity > 0 && (
+                                    <p className="text-red-500 text-[10px] mt-1 ml-1 font-semibold">
+                                      Requested {requestedPersons} person(s)
+                                      exceeds available capacity (
+                                      {activeAvailableCapacity} remaining).
+                                    </p>
+                                  )}
+                                {isTherapyGenderMismatch ||
+                                isMissingRequiredGender ? (
+                                  <p className="text-red-500 text-[11px] mt-1 ml-1 font-semibold">
+                                    Only {requiredGenderLabel} patients can book
+                                    this therapy.
                                   </p>
-                                )}
-                                {selectedSlotCapacity !== null ? (
+                                ) : noGenderCompatibleSlot ? (
+                                  <p className="text-amber-700 text-[11px] mt-1 ml-1 font-semibold">
+                                    No slots available for{" "}
+                                    {patientGenderLabel || "selected"} patient
+                                    on this date.
+                                  </p>
+                                ) : selectedSlotCapacity !== null ? (
                                   selectedSlotCapacity > 0 ? (
                                     <p className="text-emerald-700 text-[11px] mt-1 ml-1 font-medium">
                                       Available: {selectedSlotCapacity} of{" "}
                                       {activeSelectedSlot?.maxBookings}
-                                      {requestedPersons >= 1 && !exceedsSelectedCapacity
+                                      {requestedPersons >= 1 &&
+                                      !exceedsSelectedCapacity
                                         ? ` • Remaining after ${requestedPersons} person(s): ${remainingAfterSelection}`
                                         : ""}
                                     </p>
@@ -1015,9 +1309,19 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
                                   </p>
                                 ) : maxDayAvailableCapacity !== null ? (
                                   <p className="text-slate-500 text-[11px] mt-1 ml-1 font-medium">
-                                    Available capacity: up to {maxDayAvailableCapacity} person(s)
+                                    Available capacity: up to{" "}
+                                    {maxDayAvailableCapacity} person(s)
                                   </p>
                                 ) : null}
+                                {requiredGender &&
+                                  !isTherapyGenderMismatch &&
+                                  !isMissingRequiredGender &&
+                                  requestedPersons > 1 && (
+                                    <p className="text-slate-600 text-[10px] mt-1 ml-1 font-medium">
+                                      Note: All {requestedPersons} participants
+                                      must be {requiredGenderLabel}.
+                                    </p>
+                                  )}
                               </div>
                             </div>
                           </div>
@@ -1062,14 +1366,16 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
                             {selectedSlotCapacity !== null && (
                               <span
                                 className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                                  selectedSlotCapacity > 0 && !exceedsSelectedCapacity
+                                  selectedSlotCapacity > 0 &&
+                                  !exceedsSelectedCapacity
                                     ? "bg-emerald-100 text-emerald-700"
                                     : "bg-red-100 text-red-600"
                                 }`}
                               >
                                 {selectedSlotCapacity > 0
                                   ? `${
-                                      requestedPersons >= 1 && !exceedsSelectedCapacity
+                                      requestedPersons >= 1 &&
+                                      !exceedsSelectedCapacity
                                         ? remainingAfterSelection
                                         : selectedSlotCapacity
                                     } / ${activeSelectedSlot?.maxBookings} left`
@@ -1088,7 +1394,8 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
                                 {doctorSlots.map((slot, index) => {
                                   const isPast = Boolean(slot.isTimePast);
                                   const isAvailable = slot.isAvailable;
-                                  const chipCapacity = getSlotAvailableCapacity(slot);
+                                  const chipCapacity =
+                                    getSlotAvailableCapacity(slot);
                                   const isSlotSelected =
                                     selectedTimeSlot?.slotStartTime ===
                                     slot.slotStartTime;
@@ -1101,19 +1408,20 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
                                   const isDisabled =
                                     isPast || !isAvailable || exceedsThisSlot;
                                   return (
-                                      <TimeSlotChip
-                                        key={index}
-                                        slot={{ ...slot, isAvailable }}
-                                        isTimePast={isPast}
-                                        requestedPersons={requestedPersons}
-                                        isSelected={isSlotSelected}
-                                        onSelect={() => {
-                                          if (!isDisabled) {
-                                            setSelectedTimeSlot(slot);
-                                            setSlotError("");
-                                          }
-                                        }}
-                                      />
+                                    <TimeSlotChip
+                                      key={index}
+                                      slot={{ ...slot, isAvailable }}
+                                      isTimePast={isPast}
+                                      requestedPersons={requestedPersons}
+                                      requiredGender={requiredGender}
+                                      isSelected={isSlotSelected}
+                                      onSelect={() => {
+                                        if (!isDisabled) {
+                                          setSelectedTimeSlot(slot);
+                                          setSlotError("");
+                                        }
+                                      }}
+                                    />
                                   );
                                 })}
                               </div>
@@ -1227,7 +1535,11 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
         confirmationOpen={openConfirmation}
         confirmationSubmitFunc={handleConfirmBooking}
         confirmationLabel="Confirm Therapy Booking"
-        confirmationMsg="Are you sure you want to book this nature therapy for the selected slot?"
+        confirmationMsg={
+          requiredGender
+            ? `Are you sure you want to book this ${requiredGenderLabel}-only therapy for ${requestedPersons} ${requestedPersons === 1 ? "person" : "persons"} in the selected slot? (All participants must be ${requiredGenderLabel}.)`
+            : "Are you sure you want to book this nature therapy for the selected slot?"
+        }
         confirmationHandleClose={() => {
           if (cancelPaymentRef.current) {
             cancelPaymentRef.current();

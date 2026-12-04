@@ -1,8 +1,10 @@
-import React, { useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Menu } from "lucide-react";
+import SwagramaLogo from "../../assets/landing-page/swagramaLogo.svg";
 import AdminDrawer from "./AdminDrawer";
 import SuperAdminDashboard from "./SuperAdminDashboard";
 import EnquiryDashboard from "./EnquiryDashboard";
-
 import BookingsDashboard from "./BookingsDashboard";
 import DoctorMaster from "../masters/doctorMaster/DoctorMaster";
 import TherapyMaster from "../masters/therapyMaster/TherapyMaster";
@@ -31,73 +33,124 @@ const PlaceholderPage = ({ title }) => (
   </div>
 );
 
-const buildContentMap = (setActiveMenu, bookingsInitialTab, setBookingsInitialTab) => ({
-  dashboard: <SuperAdminDashboard onNavigate={(menu, tab) => { if (tab !== undefined) setBookingsInitialTab(tab); setActiveMenu(menu); }} />,
-  enquiries: <EnquiryDashboard />,
-  bookings: <BookingsDashboard initialTab={bookingsInitialTab} onTabConsumed={() => setBookingsInitialTab(undefined)} />,
-  inventory: <PlaceholderPage title="Inventory" />,
-  masters: <PlaceholderPage title="Masters" />,
+const BOOKING_SUB_LABELS = [
+  "OPD Clinic",
+  "Therapies",
+  "Wellness Stay",
+  "Community & Other",
+];
 
-  "doctor-master": <DoctorMaster />,
-  "service-master": <TherapyMaster />,
-  // settings: <PlaceholderPage title="Settings" />,
-});
+const MENU_LABELS = {
+  dashboard: "Analytics Overview",
+  enquiries: "Enquiries & Leads",
+  bookings: "Bookings Hub",
+};
 
 const AdminLayout = () => {
   const [activeMenu, setActiveMenu] = useState("dashboard");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [bookingsInitialTab, setBookingsInitialTab] = useState(undefined);
-  
+  const [activeBookingTab, setActiveBookingTab] = useState(0);
 
-  const contentMap = buildContentMap(setActiveMenu, bookingsInitialTab, setBookingsInitialTab);
+  const handleNavigate = useCallback((menu, tab) => {
+    if (tab !== undefined) {
+      setBookingsInitialTab(tab);
+      setActiveBookingTab(tab);
+    }
+    setActiveMenu((prev) => {
+      if (prev !== menu) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return menu;
+    });
+  }, []);
+
+  const handleTabConsumed = useCallback(() => {
+    setBookingsInitialTab(undefined);
+  }, []);
+
+  const contentMap = useMemo(
+    () => ({
+      dashboard: <SuperAdminDashboard onNavigate={handleNavigate} />,
+      enquiries: <EnquiryDashboard />,
+      bookings: (
+        <BookingsDashboard
+          initialTab={bookingsInitialTab}
+          onTabConsumed={handleTabConsumed}
+          onTabChange={setActiveBookingTab}
+        />
+      ),
+      inventory: <PlaceholderPage title="Inventory" />,
+      masters: <PlaceholderPage title="Masters" />,
+      "doctor-master": <DoctorMaster />,
+      "service-master": <TherapyMaster />,
+    }),
+    [bookingsInitialTab, handleNavigate, handleTabConsumed]
+  );
+
+  const mobileSubtitle =
+    activeMenu === "bookings"
+      ? `Bookings · ${BOOKING_SUB_LABELS[activeBookingTab] || "All"}`
+      : MENU_LABELS[activeMenu] || "Admin Portal";
 
   return (
-    <div className="flex">
-      <div className=" z-10 flex-shrink-0 h-screen">
+    <div className="flex min-h-[calc(100vh-5rem)] bg-[#f4f7f1]">
+      <div className="lg:sticky lg:top-20 lg:h-[calc(100vh-5rem)] z-20 flex-shrink-0">
         <AdminDrawer
           activeMenu={activeMenu}
-          onMenuChange={setActiveMenu}
+          activeBookingTab={activeBookingTab}
+          onMenuChange={handleNavigate}
           mobileOpen={mobileDrawerOpen}
           onMobileClose={() => setMobileDrawerOpen(false)}
         />
       </div>
 
-      <div className="flex flex-col flex-1 min-w-0  h-full">
-        <div className="lg:hidden flex items-center gap-3 px-4 py-3 bg-white border-b border-[#e8ede4] sticky top-0 z-20">
-          <button
-            onClick={() => setMobileDrawerOpen(true)}
-            className="w-8 h-8 rounded-lg border border-[#e8ede4] bg-white flex items-center justify-center cursor-pointer hover:bg-[#f5f6f2] transition-colors"
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#3a4a30"
-              strokeWidth="2.5"
-              strokeLinecap="round"
+      <div className="flex flex-col flex-1 min-w-0">
+        <div className="lg:hidden flex items-center justify-between gap-3 px-4 py-2.5 bg-white/95 backdrop-blur-md border-b border-[#dce6d5] sticky top-16 z-20 shadow-sm">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label="Open navigation drawer"
+              className="w-9 h-9 rounded-[6px] border border-[#dce6d5] bg-[#f4f7f1] hover:bg-[#e5ede0] text-[#263d21] flex items-center justify-center transition-colors shrink-0"
             >
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
-            </svg>
-          </button>
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-md bg-[#3d6b1f] flex items-center justify-center">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="white">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z" />
-              </svg>
+              <Menu className="w-4 h-4" />
+            </button>
+            <img
+              src={SwagramaLogo}
+              alt="Swagrama"
+              className="w-7 h-7 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-black text-[#0f1f0f] leading-tight truncate">
+                Swagrama <span className="text-[#4a7c2c]">Admin</span>
+              </p>
+              <p className="text-[10px] font-bold text-gray-500 truncate">
+                {mobileSubtitle}
+              </p>
             </div>
-            <span className="text-[13px] font-black text-[#1a2a0f]">
-              Swagrama <span className="text-[#3d6b1f]">Admin</span>
-            </span>
           </div>
+
+          <span className="px-2 py-0.5 rounded-full bg-[#f0fdf4] border border-[#bbf7d0] text-[10px] font-black text-[#263d21] shrink-0">
+            Live
+          </span>
         </div>
 
-        <div className="flex-1  h-full">
-          {contentMap[activeMenu] || (
-            <PlaceholderPage title="Page Not Found" />
-          )}
+        <div className="flex-1">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={activeMenu}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="min-h-full"
+            >
+              {contentMap[activeMenu] || (
+                <PlaceholderPage title="Page Not Found" />
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </div>

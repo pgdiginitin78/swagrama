@@ -597,7 +597,7 @@ const AboutUs = () => {
             variants={containerVariants}
             initial="hidden"
             animate="visible"
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 w-full mx-auto px-3 md:px-5 2xl:px-60"
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 w-full mx-auto px-3 md:px-5 2xl:px-20"
           >
             {partnersData.map((healer, index) => (
               <motion.div
@@ -679,7 +679,7 @@ const AboutUs = () => {
         </div>
       </section>
 
-      <div className="py-14 px-4 sm:px-6 lg:px-8 2xl:px-0 bg-white">
+      <div className="py-14 px-4 sm:px-6 lg:px-8 2xl:px-10 bg-white">
         <Container maxWidth="xl">
           <motion.div
             initial={{ opacity: 0, y: -30 }}

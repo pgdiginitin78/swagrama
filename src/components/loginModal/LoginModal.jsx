@@ -22,6 +22,7 @@ import { errorAlert, successAlert } from "../common/toast/CustomToast";
 import SignUpModal from "./SignUpModal";
 import { useLoader } from "../common/commonLoader/LoaderContext";
 import { forgotPassword, userLogin } from "../../services/login/LoginServices";
+import { getOrCreateClientId } from "../../services/login/sessionClient";
 import { useAuth } from "../../context/AuthContext";
 import CancelButtonModal from "../common/button/CancelButtonModal";
 import CommonButton from "../common/button/CommonButton";
@@ -74,6 +75,9 @@ export default function LoginModal({ open, handleClose }) {
   const [loginOpen, setLoginOpen] = useState(true);
   const [formData, setFormData] = useState(null);
   const [openConfirmationModal, setOpenConfirmationModal] = useState(false);
+  const [openSessionConflictModal, setOpenSessionConflictModal] =
+    useState(false);
+  const [sessionConflictMessage, setSessionConflictMessage] = useState("");
   const [openForgotModal, setOpenForgotModal] = useState(false);
   const [openResetModal, setOpenResetModal] = useState(false);
   const [openOTPModal, setOpenOTPModal] = useState(false);
@@ -107,35 +111,85 @@ export default function LoginModal({ open, handleClose }) {
     setOpenConfirmationModal(true);
   };
 
-  const handleUserLogin = async () => {
+  const handleUserLogin = async (forceLogin = false) => {
+    if (!formData) return;
+
     try {
       setIsLoading(true);
       setOpenConfirmationModal(false);
+      setOpenSessionConflictModal(false);
 
       const response = await userLogin({
         userName: formData.userName,
         password: formData.password,
+        clientId: getOrCreateClientId(),
+        forceLogin: Boolean(forceLogin),
       });
+
+      if (
+        response?.data?.statusCode === 409 ||
+        response?.data?.data?.requiresConfirmation
+      ) {
+        setSessionConflictMessage(
+          response?.data?.message ||
+            "This account is already logged in on another system or browser. Do you want to log out of the previous session and log in here?"
+        );
+        setOpenSessionConflictModal(true);
+        return;
+      }
+
       if (response?.data.statusCode === 200) {
-        console.log("LOGIN API RESPONSE: ", response.data.data);
-        localStorage.setItem("accessToken", response.data?.data?.accessToken);
-        localStorage.setItem("refreshToken", response.data?.data?.refreshToken);
-        localStorage.setItem("user", JSON.stringify(response.data?.data?.user));
-        localStorage.setItem("expiresIn", response.data?.data?.expiresIn);
-        localStorage.setItem("tokenSetTime", Date.now());
-        login(response.data?.data?.user);
-        successAlert(response.data.message);
+        const loginData = response.data?.data;
+        localStorage.setItem("tokenSetTime", String(Date.now()));
+        if (loginData?.expiresIn != null) {
+          localStorage.setItem("expiresIn", String(loginData.expiresIn));
+        }
+        if (
+          loginData?.refreshToken &&
+          loginData.refreshToken !== "undefined" &&
+          loginData.refreshToken !== "null"
+        ) {
+          localStorage.setItem("refreshToken", loginData.refreshToken);
+        } else {
+          localStorage.removeItem("refreshToken");
+        }
+        if (
+          loginData?.accessToken &&
+          loginData.accessToken !== "undefined" &&
+          loginData.accessToken !== "null"
+        ) {
+          localStorage.setItem("accessToken", loginData.accessToken);
+        } else {
+          localStorage.removeItem("accessToken");
+        }
+        localStorage.setItem("user", JSON.stringify(loginData?.user));
+        login(loginData?.user);
+        successAlert(
+          loginData?.previousSessionLoggedOut
+            ? "Previous session logged out. Login successful."
+            : response.data.message
+        );
         handleClose();
         reset();
-        setIsLoading(false);
       } else {
         throw new Error(response.data?.message || "Invalid login credentials");
       }
     } catch (error) {
-      errorAlert(
-        error?.response?.data?.message || "Invalid username or password",
-      );
-      setIsLoading(false);
+      const errData = error?.response?.data;
+      const errStatus = error?.response?.status ?? errData?.statusCode;
+      if (
+        (errStatus === 409 || errData?.data?.requiresConfirmation) &&
+        !forceLogin
+      ) {
+        setSessionConflictMessage(
+          errData?.message ||
+            "This account is already logged in on another system or browser. Do you want to log out of the previous session and log in here?"
+        );
+        setOpenSessionConflictModal(true);
+        return;
+      }
+
+      errorAlert(errData?.message || "Invalid username or password");
     } finally {
       setIsLoading(false);
     }
@@ -610,10 +664,21 @@ export default function LoginModal({ open, handleClose }) {
       <ConfirmationModal
         confirmationOpen={openConfirmationModal}
         confirmationHandleClose={() => setOpenConfirmationModal(false)}
-        confirmationSubmitFunc={handleUserLogin}
+        confirmationSubmitFunc={() => handleUserLogin(false)}
         confirmationLabel="Confirmation"
         confirmationMsg="Are you sure you want to log in?"
         confirmationButtonMsg="Confirm"
+      />
+      <ConfirmationModal
+        confirmationOpen={openSessionConflictModal}
+        confirmationHandleClose={() => setOpenSessionConflictModal(false)}
+        confirmationSubmitFunc={() => handleUserLogin(true)}
+        confirmationLabel="Active Session Detected"
+        confirmationMsg={
+          sessionConflictMessage ||
+          "This account is already logged in on another system or browser. Do you want to log out of the previous session and log in here?"
+        }
+        confirmationButtonMsg="Log Out Previous & Login"
       />
       {openResetModal && (
         <ResetPassword

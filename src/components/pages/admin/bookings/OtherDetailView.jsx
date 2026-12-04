@@ -1,48 +1,40 @@
+import React, { useState } from "react";
+import { motion } from "framer-motion";
 import {
-  Close as CloseIcon,
-  EventNote as EventNoteIcon,
-  MeetingRoom as RoomIcon,
-  MedicalServices as ServiceIcon,
-} from "@mui/icons-material";
-import { IconButton } from "@mui/material";
+  CalendarDays,
+  Clock,
+  IndianRupee,
+  Info,
+  MapPin,
+  RotateCcw,
+  Sparkles,
+  Users,
+  X,
+  XCircle,
+} from "lucide-react";
 import PaymentRefundDialog from "../../dashboard/components/PaymentRefundDialog";
-import RescheduleBookings from "../../dashboard/components/RescheduleBookings";
-import { useState } from "react";
 import RescheduleOtherBookings from "../../dashboard/components/RescheduleOtherBookings";
+import { BookingStatusBadge } from "./BookingComponents";
 
 const getInitials = (name = "") =>
-  name
-    .split(" ")
+  String(name)
+    .trim()
+    .split(/\s+/)
     .slice(0, 2)
-    .map((w) => w[0])
+    .map((w) => w[0] || "")
     .join("")
-    .toUpperCase();
+    .toUpperCase() || "CM";
 
 const formatDate = (iso) => {
   if (!iso) return "—";
   const d = new Date(iso);
-  if (isNaN(d)) return "—";
-
+  if (isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
 };
-
-const OpdDetailRow = ({ icon, label, value }) => (
-  <div className="flex items-start gap-2 py-2 border-b border-gray-100 last:border-0">
-    <span className="text-green-600 mt-0.5 flex-shrink-0 text-[16px]">
-      {icon}
-    </span>
-    <div className="flex-1 min-w-0">
-      <p className="text-[12px] font-semibold text-gray-400  mb-0.5">{label}</p>
-      <p className="text-[12px] font-semibold text-[#1a2e22] truncate">
-        {value ?? "—"}
-      </p>
-    </div>
-  </div>
-);
 
 const OtherDetailView = ({ selectedBooking, onClose, populateTable }) => {
   const [refundDialogOpen, setRefundDialogOpen] = useState(false);
@@ -51,140 +43,180 @@ const OtherDetailView = ({ selectedBooking, onClose, populateTable }) => {
   if (!selectedBooking) return null;
 
   const status = selectedBooking.status || "Pending";
-  const statusClass =
-    status === "Success"
-      ? "bg-emerald-100 text-emerald-700 border border-emerald-300"
-      : "bg-amber-100 text-amber-700 border border-amber-300";
-  console.log("selectedBooking", selectedBooking);
+  const srcLower = String(selectedBooking?.bookingsource || "").toLowerCase();
+  const isDisabled =
+    selectedBooking?.isRefund === false ||
+    srcLower.includes("ayurmitra") ||
+    srcLower.includes("aayurmitra") ||
+    selectedBooking?.bookingStatus === "Cancelled" ||
+    selectedBooking?.status === "Cancelled" ||
+    selectedBooking?.status === "Pending";
+
+  const disabledHint = isDisabled
+    ? "Actions are unavailable when booking is Pending, Cancelled, via Aayurmitra, or outside the 24-hour refund window."
+    : "";
 
   const handleConfirmRefund = () => {
-    console.log("Refund requested for:", selectedBooking);
     setRefundDialogOpen(false);
+    if (populateTable) populateTable();
   };
 
   return (
-    <div className="flex flex-col h-auto pb-10 bg-white w-full overflow-hidden border rounded-lg shadow-sm">
-      <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 shrink-0">
-        <div>
-          <p className="text-[7px] font-bold text-gray-400 uppercase tracking-widest">
-            Active Selection
-          </p>
-          <h2 className="text-[12px] font-bold text-[#002a24] leading-tight">
-            Other Booking Details
-          </h2>
-        </div>
-        <IconButton onClick={onClose}>
-          <CloseIcon
-            height={10}
-            width={10}
-            className="text-red-600  hover:bg-red-50 rounded-full text-lg"
-          />
-        </IconButton>
-      </div>
-
-      <div className="flex-1 overflow-y-auto">
-        <div className="bg-gradient-to-br from-[#003d33] to-[#004d40] px-4 py-10 text-center">
-          {selectedBooking?.image ? (
-            <img
-              src={selectedBooking.image}
-              alt=""
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-12 h-12 rounded-full bg-[#cde8b8] mx-auto flex items-center justify-center text-[#003d33] text-lg font-black mb-2 border-2 border-white/20 shadow-sm">
-              {getInitials(selectedBooking.customer)}
-            </div>
-          )}
-
-          <h3 className="text-white text-[14px] font-black leading-tight">
-            {selectedBooking.customer}
-          </h3>
-          <p className="text-white/60 text-[10px] font-medium mt-0.5">
-            {selectedBooking.city || "No City Provided"}
-          </p>
-        </div>
-
-        <div className="p-3 space-y-4">
-          <div className="bg-[#f0f7ee] border border-[#d4e9ce] rounded p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <ServiceIcon style={{ fontSize: 16, color: "#4c7c70" }} />
-              <div>
-                <p className="text-[12px] font-semibold  text-[#6a9060]">
-                  Activity / Service
-                </p>
-                <p className="text-[10px] font-bold text-[#002a24]">
-                  {selectedBooking.activityName ||
-                    selectedBooking.service ||
-                    "—"}
-                </p>
-              </div>
-              <span
-                className={`ml-auto px-2 py-0.5 rounded text-[8px] font-bold ${statusClass}`}
-              >
-                {status.toUpperCase()}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-[#d4e9ce]/50">
-              <div>
-                <p className="text-[12px] font-semibold text-[#6a9060]">
-                  Visit Date
-                </p>
-                <p className="text-[10px] font-bold text-[#002a24]">
-                  {formatDate(selectedBooking.visitDate)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[12px] font-semibold text-[#6a9060]">
-                  Time Slot
-                </p>
-                <p className="text-[10px] font-bold text-[#002a24]">
-                  {selectedBooking.checkIn} - {selectedBooking.checkOut}
-                </p>
-              </div>
-            </div>
+    <div className="flex flex-col h-full bg-[#f4f7f1]">
+      <div className="bg-gradient-to-br from-[#0f1f0f] via-[#1c351b] to-[#263d21] p-5 text-white shrink-0">
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#a3e635]/20 border border-[#a3e635]/40 text-[10px] font-black uppercase tracking-wider text-[#d9f99d]">
+              <Users className="w-3 h-3" />
+              <span>{selectedBooking.service || selectedBooking.paymentFor || "Community"}</span>
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-white">
+              #{selectedBooking.bookingId}
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-[6px] bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <OpdDetailRow
-              icon={<EventNoteIcon className="!text-[14px]" />}
-              label="Service Group"
-              value={selectedBooking.service}
-            />
-            <OpdDetailRow
-              icon={<RoomIcon className="!text-[14px]" />}
-              label="Location"
-              value={selectedBooking.city}
-            />
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-full bg-[#a3e635] text-[#0f1f0f] flex items-center justify-center text-sm font-black shrink-0">
+            {getInitials(selectedBooking.customer)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-base font-black text-white leading-snug truncate">
+              {selectedBooking.customer || "Community Guest"}
+            </h3>
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              {selectedBooking.city && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-white/75 font-medium">
+                  <MapPin className="w-3 h-3 text-[#a3e635]" />
+                  {selectedBooking.city}
+                </span>
+              )}
+              <BookingStatusBadge status={status} />
+            </div>
           </div>
         </div>
       </div>
-      <div className="flex gap-2 px-3 py-2.5 border-t border-gray-100 shrink-0">
+
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22 }}
+        className="flex-1 overflow-y-auto p-5 space-y-4"
+      >
+        <div className="bg-white border border-[#dce6d5] rounded-2xl p-4 space-y-3 shadow-xs">
+          <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">
+            Activity &amp; Schedule
+          </p>
+
+          <div className="p-3 rounded-xl bg-[#f0fdf4] border border-[#bbf7d0]/70 flex items-start gap-2.5">
+            <div className="w-8 h-8 rounded-[6px] bg-[#263d21] text-[#a3e635] flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-[#4a7c2c] uppercase">
+                Activity / Program Name
+              </p>
+              <p className="text-xs font-extrabold text-[#0f1f0f] mt-0.5">
+                {selectedBooking.activityName || selectedBooking.service || "—"}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="p-2.5 rounded-xl bg-[#f8faf6] border border-[#e6ede0]">
+              <p className="text-[10px] font-bold text-gray-400 uppercase flex items-center gap-1">
+                <CalendarDays className="w-3 h-3 text-[#4a7c2c]" />
+                Visit Date
+              </p>
+              <p className="font-extrabold text-[#0f1f0f] mt-1">
+                {formatDate(selectedBooking.visitDate)}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#f8faf6] border border-[#e6ede0]">
+              <p className="text-[10px] font-bold text-gray-400 uppercase flex items-center gap-1">
+                <Clock className="w-3 h-3 text-[#4a7c2c]" />
+                Time Window
+              </p>
+              <p className="font-extrabold text-[#0f1f0f] mt-1">
+                {selectedBooking.checkIn || selectedBooking.checkOut
+                  ? `${selectedBooking.checkIn || "—"} - ${selectedBooking.checkOut || "—"}`
+                  : "—"}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#f8faf6] border border-[#e6ede0]">
+              <p className="text-[10px] font-bold text-gray-400 uppercase">
+                Service Origin
+              </p>
+              <p className="font-extrabold text-[#0f1f0f] mt-1">
+                {selectedBooking.service || "—"}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#f8faf6] border border-[#e6ede0]">
+              <p className="text-[10px] font-bold text-gray-400 uppercase flex items-center gap-1">
+                <MapPin className="w-3 h-3 text-[#4a7c2c]" />
+                City / Origin
+              </p>
+              <p className="font-extrabold text-[#0f1f0f] mt-1">
+                {selectedBooking.city || "Swagrama"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#dce6d5] rounded-2xl p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-gray-500 font-semibold flex items-center gap-1.5">
+              <IndianRupee className="w-3.5 h-3.5 text-[#4a7c2c]" />
+              Booking Contribution / Fee
+            </span>
+            <span className="text-base font-black text-[#263d21]">
+              ₹{Number(selectedBooking.amount ?? 0).toLocaleString("en-IN")}
+            </span>
+          </div>
+        </div>
+
+        {disabledHint && (
+          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
+            <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>{disabledHint}</span>
+          </div>
+        )}
+      </motion.div>
+
+      <div className="p-4 bg-white border-t border-[#dce6d5] flex items-center gap-2.5 shrink-0">
         <button
           type="button"
-          disabled={
-            selectedBooking?.isRefund === false ||
-            selectedBooking?.bookingsource === "Aayurmitra" ||
-            selectedBooking?.bookingStatus === "Cancelled" ||
-            selectedBooking?.status === "Pending"
-          }
+          disabled={isDisabled}
           onClick={() => setRescheduleOpen(true)}
-          className="flex-1 px-5 py-1 rounded-md bg-ayuMid text-white disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className={`flex-1 h-10 px-4 rounded-[6px] text-xs font-extrabold transition-colors inline-flex items-center justify-center gap-1.5 ${
+            isDisabled
+              ? "bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed"
+              : "bg-[#263d21] hover:bg-[#1a2c17] text-white"
+          }`}
         >
-          Reschedule
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Reschedule</span>
         </button>
+
         <button
           type="button"
-          disabled={
-            selectedBooking?.isRefund === false ||
-            selectedBooking?.bookingsource === "Aayurmitra" ||
-            selectedBooking?.bookingStatus === "Cancelled" ||
-            selectedBooking?.status === "Pending"
-          }
+          disabled={isDisabled}
           onClick={() => setRefundDialogOpen(true)}
-          className="flex-1 border py-1 rounded-md border-red-500 text-red-500 disabled:bg-gray-300  disabled:border-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className={`flex-1 h-10 px-4 rounded-[6px] text-xs font-extrabold border transition-colors inline-flex items-center justify-center gap-1.5 ${
+            isDisabled
+              ? "bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed"
+              : "bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border-rose-200"
+          }`}
         >
-          Cancel
+          <XCircle className="w-3.5 h-3.5" />
+          <span>Cancel</span>
         </button>
       </div>
 
@@ -202,10 +234,7 @@ const OtherDetailView = ({ selectedBooking, onClose, populateTable }) => {
           open={rescheduleOpen}
           onClose={() => setRescheduleOpen(false)}
           bookingData={selectedBooking}
-          onConfirm={(payload) => {
-            console.log("Reschedule payload:", payload);
-            setRescheduleOpen(false);
-          }}
+          onConfirm={() => setRescheduleOpen(false)}
           populateTable={populateTable}
         />
       )}

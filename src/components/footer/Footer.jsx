@@ -66,10 +66,10 @@ const Footer = () => {
                   { label: "Refund Policy", href: "/refundPolicy" },
                   { label: "Privacy Policy", href: "/privacyPolicy" },
                   { label: "Terms & Conditions", href: "/termsAndConditions" },
-                  {
-                    label: "गाईत्वग्राम Cow Village",
-                    href: "https://gaitvafarms.com/dashboard",
-                  },
+                  // {
+                  //   label: "गाईत्वग्राम Cow Village",
+                  //   href: "https://gaitvafarms.com/dashboard",
+                  // },
                 ].map((link, index) => (
                   <Link
                     to={link.href}

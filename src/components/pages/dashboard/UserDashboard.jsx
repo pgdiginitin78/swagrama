@@ -26,56 +26,52 @@ const UserDashboard = () => {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 15 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      className="flex min-h-screen bg-[#f8f8f6]"
+      transition={{ duration: 0.3 }}
+      className="min-h-[calc(100vh-4rem)] md:min-h-[calc(100vh-5rem)] bg-gradient-to-b from-[#f4f7f1] via-[#faf9f5] to-[#f2f6ee]"
     >
-      <aside className="hidden md:flex md:w-52 lg:w-[200px] sticky top-0 h-screen flex-shrink-0 z-20">
-        <div className="w-full">
-          <DashboardSidebar
-            user={user}
-            menuItems={MENU_ITEMS}
-            activeTab={activeTab}
-            setActiveTab={setActiveTab}
-            logout={logout}
-            membershipRank={user?.membershipRank || "Silver Plus"}
-          />
-        </div>
-      </aside>
+      <DashboardHeader
+        user={user}
+        menuItems={MENU_ITEMS}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        activeTabLabel={activeTabLabel}
+        setMobileDrawerOpen={setMobileDrawerOpen}
+        logout={logout}
+        membershipRank={user?.membershipRank || "Silver Plus"}
+      />
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <DashboardHeader
-          user={user}
-          activeTabLabel={activeTabLabel}
-          setMobileDrawerOpen={setMobileDrawerOpen}
-        />
-
-        <main className="flex-1 p-3 sm:p-4 md:p-5 lg:p-6">
-          <AnimatePresence mode="wait">
-            <div key={activeTab}>
-              {activeTab === "overview" && (
-                <OverviewTab user={user} setActiveTab={setActiveTab} />
-              )}
-              {activeTab === "appointments" && <AppointmentsTab user={user} />}
-              {activeTab === "therapies" && <TherapiesTab user={user} />}
-              {activeTab === "shop" && <ShopTab user={user} />}
-              {activeTab === "membership" && (
-                <MembershipSection
-                  membershipTiers={MEMBERSHIP_TIERS}
-                  user={user}
-                />
-              )}
-            </div>
-          </AnimatePresence>
-        </main>
-      </div>
+      <main className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {activeTab === "overview" && (
+              <OverviewTab user={user} setActiveTab={setActiveTab} />
+            )}
+            {activeTab === "appointments" && <AppointmentsTab user={user} />}
+            {activeTab === "therapies" && <TherapiesTab user={user} />}
+            {activeTab === "shop" && <ShopTab user={user} />}
+            {activeTab === "membership" && (
+              <MembershipSection
+                membershipTiers={MEMBERSHIP_TIERS}
+                user={user}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </main>
 
       <Drawer
         anchor="left"
         open={isMobileDrawerOpen}
         onClose={() => setMobileDrawerOpen(false)}
-        PaperProps={{ sx: { width: 240, bgcolor: "#0f1f0f" } }}
+        PaperProps={{ sx: { width: 270, bgcolor: "#0f1f0f" } }}
       >
         <DashboardSidebar
           user={user}
@@ -87,30 +83,6 @@ const UserDashboard = () => {
           membershipRank={user?.membershipRank || "Silver Plus"}
         />
       </Drawer>
-
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 3px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #d1d5db;
-          border-radius: 20px;
-        }
-        .custom-scrollbar:hover::-webkit-scrollbar-thumb {
-          background: #4a7c2c;
-        }
-        .custom-scrollbar {
-          scrollbar-width: thin;
-          scrollbar-color: #d1d5db transparent;
-        }
-      `,
-        }}
-      />
     </motion.div>
   );
 };

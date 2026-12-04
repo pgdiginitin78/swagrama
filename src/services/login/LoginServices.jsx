@@ -1,5 +1,11 @@
 import AxiosInstance from "../../AxiosInstance";
 import { API } from "../../http-common";
+export {
+  getOrCreateClientId,
+  clearWholeLocalStorage,
+  logoutSessionRequest as logoutUser,
+  checkSessionStatusRequest as checkSessionStatus,
+} from "./sessionClient";
 
 export const userLogin = (postObj) => {
   return API.post(`loginJYA`, postObj);
@@ -16,7 +22,6 @@ export const verifyUser = (postObj) => {
 export const DeleteLoggedAccount = (password) => {
   return AxiosInstance.post(`/DeleteAccount?password=${password}`);
 };
-
 
 export const getUserDetails = (userId, role, clinicId) => {
   return AxiosInstance.get(

@@ -14,7 +14,7 @@ const PillarsSection = ({ healersRef, isHealersInView }) => {
   return (
     <section
       ref={healersRef}
-      className="pb-24 px-4 md:px-12 xl:px-6 2xl:px-60"
+      className="pb-24 px-4 md:px-12 xl:px-6 2xl:px-20"
     >
       <div className="w-full mx-auto">
         <motion.div

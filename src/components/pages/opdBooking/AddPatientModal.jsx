@@ -235,9 +235,9 @@ export default function AddPatientModal({
       pinCode: "",
       city: "",
       gender: "Male",
-      country:"",
-      state:"",
-      localty:"",
+      country: "",
+      state: "",
+      localty: "",
     },
     mode: "onChange",
   });
@@ -245,12 +245,12 @@ export default function AddPatientModal({
   const watchedDOB = useWatch({ control, name: "dob" });
   const watchedAge = useWatch({ control, name: "age" });
 
+  console.log("AddPatientData", user);
   const onSubmit = (data) => {
     if (!user) {
       errorAlert("login first");
       return;
     }
-    console.log("AddPatientData", data);
 
     const saveObj = {
       firstName: data.firstName,
@@ -261,7 +261,7 @@ export default function AddPatientModal({
       age: Number(data.age),
       relation: data.relation ?? "",
       address: data.address,
-      pinCode:  data.pinCode,
+      pinCode: data.pinCode,
       Gender: data.gender ?? "",
       macIp: ipAddress ?? "",
       macId: "",
@@ -270,7 +270,7 @@ export default function AddPatientModal({
       country: sameAddress === true ? data.country : "",
       state: sameAddress === true ? data.state : "",
       locality: sameAddress === true ? data.locality : "",
-      ParentId:user?.userId,
+      ParentId: user?.userId,
     };
     console.log("AddPatientData1111", saveObj);
 
@@ -406,10 +406,10 @@ export default function AddPatientModal({
           setValue("address", address);
           setValue("pinCode", pinCode);
           setValue("city", data?.city ?? "");
-          setValue("state",data?.state ?? "");
-          setValue("country",data?.country ?? "");
-          setValue("landmark",data?.landmark ?? "");
-          setValue("locality",data?.locality ?? "");
+          setValue("state", data?.state ?? "");
+          setValue("country", data?.country ?? "");
+          setValue("landmark", data?.landmark ?? "");
+          setValue("locality", data?.locality ?? "");
         })
         .catch((err) => err);
     }

@@ -5,31 +5,10 @@ import {
   GetDetoxTherapyByServiceCategory,
   GetTherapyNameByServiceCategory,
 } from "../../../../services/healingServices/detoxTherapyServices/DetoxTherapyServices";
-import NatureTherapyBookingModal from "./NatureTherapyBookingModal";
-
-const NATURE_THERAPY_PRICE_MAP = {
-  114: { single: 400, group: 200, bulk: 100 },
-  111: { single: 750, group: 500, bulk: 250 },
-  110: { single: 750, group: 500, bulk: 250 },
-  115: { single: 400, group: 200, bulk: 100 },
-  112: { single: 400, group: 200, bulk: 100 },
-  113: { single: 750, group: 500, bulk: 250 },
-};
-
-const getTherapyPricing = (therapy) => {
-  const mapped = NATURE_THERAPY_PRICE_MAP[therapy?.serviceId];
-  if (mapped) return mapped;
-
-  const base = Number(therapy?.charges) || 0;
-  if (base <= 0) {
-    return { single: 0, group: 0, bulk: 0 };
-  }
-  return {
-    single: base,
-    group: Math.max(1, Math.round(base * 0.5)),
-    bulk: Math.max(1, Math.round(base * 0.25)),
-  };
-};
+import NatureTherapyBookingModal, {
+  getTherapyGenderRestriction,
+  resolveTherapyPricing,
+} from "./NatureTherapyBookingModal";
 
 export default function NatureTherapy() {
   const [selectedCategory, setSelectedCategory] = useState({
@@ -46,6 +25,8 @@ export default function NatureTherapy() {
   const [isLoading, setIsLoading] = useState(false);
 
   const hasMore = count > services.length;
+
+  console.log("services",services)
 
   const handleCategoryChange = (cat) => {
     if (cat.serviceGroupId === selectedCategory.serviceGroupId) return;
@@ -246,11 +227,12 @@ export default function NatureTherapy() {
               className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
             >
               {services.map((therapy, index) => {
-                const pricing = getTherapyPricing(therapy);
+                const pricing = resolveTherapyPricing(therapy);
+                const genderRestriction = getTherapyGenderRestriction(therapy);
 
                 return (
                   <motion.div
-                    key={therapy.id}
+                    key={therapy.serviceId ?? therapy.id ?? index}
                     initial={{ opacity: 0, y: 30, scale: 0.95 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.95 }}
@@ -270,6 +252,20 @@ export default function NatureTherapy() {
                         alt={therapy.serviceName}
                         className="w-full h-full object-cover"
                       />
+
+                      {genderRestriction && (
+                        <span
+                          className={`absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md backdrop-blur-sm border ${
+                            genderRestriction === "female"
+                              ? "bg-pink-600/90 text-white border-pink-300/60"
+                              : "bg-sky-600/90 text-white border-sky-300/60"
+                          }`}
+                        >
+                          {genderRestriction === "female"
+                            ? "Female Only"
+                            : "Male Only"}
+                        </span>
+                      )}
 
                       <div
                         className="

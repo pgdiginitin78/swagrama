@@ -75,6 +75,7 @@ const OverviewTab = ({ user, setActiveTab }) => {
         upcomingActivities={activities}
         filterType={filterType}
         onFilterChange={handleFilterChange}
+        loading={loading}
         loadingActivities={activitiesLoading}
         setActiveTab={setActiveTab}
         setSelectedItem={setSelectedItem}

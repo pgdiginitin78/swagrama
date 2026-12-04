@@ -9,6 +9,7 @@ export default function ConfirmationModal({
   confirmationButtonMsg,
   confirmationLabel,
   disabled, // Add this
+  showCancel = true,
 }) {
   return (
     <>
@@ -146,38 +147,40 @@ export default function ConfirmationModal({
                       flexWrap: "wrap",
                     }}
                   >
-                    <motion.button
-                      type="button"
-                      onClick={confirmationHandleClose}
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      transition={{
-                        duration: 0.2,
-                        ease: [0.25, 0.1, 0.25, 1],
-                      }}
-                      style={{
-                        padding: "8px 20px",
-                        fontSize: "15px",
-                        fontWeight: "500",
-                        color: "red",
-                        backgroundColor: "transparent",
-                        border: "1.5px solid red",
-                        borderRadius: "8px",
-                        cursor: "pointer",
-                        minWidth: "120px",
-                        transition:
-                          "background-color 0.2s cubic-bezier(0.25, 0.1, 0.25, 1)",
-                        willChange: "transform",
-                      }}
-                      onMouseEnter={(e) => {
-                        e.target.style.backgroundColor = "#f5f5f5";
-                      }}
-                      onMouseLeave={(e) => {
-                        e.target.style.backgroundColor = "transparent";
-                      }}
-                    >
-                      Cancel
-                    </motion.button>
+                    {showCancel && (
+                      <motion.button
+                        type="button"
+                        onClick={confirmationHandleClose}
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        transition={{
+                          duration: 0.2,
+                          ease: [0.25, 0.1, 0.25, 1],
+                        }}
+                        style={{
+                          padding: "8px 20px",
+                          fontSize: "15px",
+                          fontWeight: "500",
+                          color: "red",
+                          backgroundColor: "transparent",
+                          border: "1.5px solid red",
+                          borderRadius: "8px",
+                          cursor: "pointer",
+                          minWidth: "120px",
+                          transition:
+                            "background-color 0.2s cubic-bezier(0.25, 0.1, 0.25, 1)",
+                          willChange: "transform",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.target.style.backgroundColor = "#f5f5f5";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.target.style.backgroundColor = "transparent";
+                        }}
+                      >
+                        Cancel
+                      </motion.button>
+                    )}
 
                     <motion.button
                       type="button"

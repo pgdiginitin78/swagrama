@@ -2,11 +2,12 @@ import React from "react";
 import { useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
+import { motion } from "framer-motion";
+import { X } from "lucide-react";
 import InputArea from "../../../common/formFields/InputArea";
 import { RefundPayment } from "../../../../services/communityActivitiesServices/CommunityActivitiesServices";
 import { useAuth } from "../../../../context/AuthContext";
 import { useLoader } from "../../../common/commonLoader/LoaderContext";
-import CancelButtonModal from "../../../common/button/CancelButtonModal";
 import { successAlert, errorAlert } from "../../../common/toast/CustomToast";
 import { format } from "date-fns";
 
@@ -34,7 +35,7 @@ const PaymentRefundDialog = ({
     mode: "onChange",
   });
   const { user } = useAuth();
-  const { isLoading, setIsLoading } = useLoader();
+  const { setIsLoading } = useLoader();
 
   console.log("bookingData", bookingData);
 
@@ -138,10 +139,15 @@ const PaymentRefundDialog = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-      <div className="relative z-10 w-full sm:max-w-md bg-white flex flex-col sm:rounded-2xl sm:shadow-2xl sm:mx-4 max-h-screen sm:max-h-[90vh] rounded-t-2xl shadow-xl">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        className="relative z-10 w-full sm:max-w-md bg-white flex flex-col sm:rounded-2xl sm:shadow-2xl sm:mx-4 max-h-screen sm:max-h-[90vh] rounded-t-2xl shadow-xl border border-[#dce6d5]"
+      >
         <div className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex-shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-md bg-red-50  flex items-center justify-center flex-shrink-0">
+            <div className="w-9 h-9 rounded-[6px] bg-red-50 flex items-center justify-center flex-shrink-0">
               <svg
                 width="18"
                 height="18"
@@ -166,7 +172,16 @@ const PaymentRefundDialog = ({
             </div>
           </div>
 
-          <CancelButtonModal onClick={handleClose} />
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={handleClose}
+            aria-label="Close cancel dialog"
+            className="w-8 h-8 rounded-[6px] bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-600 hover:text-rose-600 flex items-center justify-center transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </motion.button>
         </div>
 
         <div className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-6 py-4 sm:py-5 space-y-4">
@@ -240,15 +255,26 @@ const PaymentRefundDialog = ({
           </div>
         </div>
 
-        <div className="flex flex-col-reverse sm:flex-row gap-3 px-4 sm:px-6 py-4 sm:py-4 border-t border-slate-100 flex-shrink-0">
-          <button
-            onClick={handleConfirm}
-            className="w-full sm:flex-1 rounded py-3 text-sm font-bold text-white bg-green-500 hover:bg-green-600 active:scale-[0.98] transition-all shadow-[0_4px_14px_rgba(37,99,235,0.35)] hover:shadow-[0_6px_18px_rgba(37,99,235,0.4)]"
+        <div className="flex flex-col-reverse sm:flex-row gap-2.5 px-4 sm:px-6 py-4 border-t border-slate-100 flex-shrink-0">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            onClick={handleClose}
+            className="w-full sm:w-auto h-10 px-4 rounded-[6px] bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition-colors"
           >
-            Cancel Booking
-          </button>
+            Keep Booking
+          </motion.button>
+          <motion.button
+            type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={handleConfirm}
+            className="w-full sm:flex-1 h-10 px-4 rounded-[6px] text-xs font-bold tracking-[0.01em] text-white bg-gradient-to-b from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 border border-rose-500 shadow-[0_2px_8px_rgba(225,29,72,0.22),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all"
+          >
+            Confirm Cancellation
+          </motion.button>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };

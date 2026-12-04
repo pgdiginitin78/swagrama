@@ -50,14 +50,14 @@ const tabsData = [
     bgColor: "rgba(74, 124, 89, 0.08)",
     darkColor: "#2d5035",
   },
-  {
-    label: "Beauty",
-    fullLabel: "स्वसौन्दर्यचिकित्सा Beauty Therapy",
-    component: <BeautyTherapy />,
-    color: "#7b4397",
-    bgColor: "rgba(123, 67, 151, 0.08)",
-    darkColor: "#532860",
-  },
+  // {
+  //   label: "Beauty",
+  //   fullLabel: "स्वसौन्दर्यचिकित्सा Beauty Therapy",
+  //   component: <BeautyTherapy />,
+  //   color: "#7b4397",
+  //   bgColor: "rgba(123, 67, 151, 0.08)",
+  //   darkColor: "#532860",
+  // },
   {
     label: "Yoga",
     fullLabel: "योगचिकित्सा Yoga Therapy",

@@ -1,7 +1,7 @@
 import AxiosInstance from "../../AxiosInstance";
 
 export const GetUpcomingStays = (clinicId, data) => {
-  return AxiosInstance.post(`GetUpcomingStays?ClinicFid=${5}`, data);
+  return AxiosInstance.post(`GetUpcomingStays?ClinicFid=${clinicId || 5}`, data);
 };
 
 
@@ -19,6 +19,12 @@ export const SearchEnquiry = (search) => {
 
 export const GetEnquiryList = (searchData) => {
   return AxiosInstance.post(`GetEnquiryList`, searchData);
+};
+
+export const ExportEnquiryReport = (searchData) => {
+  return AxiosInstance.post(`ExportEnquiryReport`, searchData, {
+    responseType: "blob",
+  });
 };
 
 export const GetNext24HoursArrivals = (clinicId) => {
@@ -66,18 +72,50 @@ export const GetDashboardCount = (clinicId, filter) => {
 };
 
 export const GetTherapyBookingList = (clinicId, page, size, filters = {}) => {
-  let url = `GetTherapyBookingList?clinicId=${clinicId}&page=${page}&size=${size}`;
+  const params = new URLSearchParams({
+    clinicId: String(clinicId || 5),
+    page: String(page || 1),
+    size: String(size || 10),
+  });
   if (filters.paymentStatus && filters.paymentStatus !== "all") {
-    url += `&paymentStatus=${filters.paymentStatus}`;
+    params.set("paymentStatus", filters.paymentStatus);
   }
   if (filters.bookingStatus && filters.bookingStatus !== "all") {
-    url += `&bookingStatus=${filters.bookingStatus}`;
+    params.set("bookingStatus", filters.bookingStatus);
   }
-  return AxiosInstance.get(url);
+  if (filters.therapyType && filters.therapyType !== "all") {
+    params.set("therapyType", filters.therapyType);
+  }
+  if (filters.bookingSource && filters.bookingSource !== "all") {
+    params.set("bookingSource", filters.bookingSource);
+  }
+  if (filters.doctorName && filters.doctorName !== "all") {
+    params.set("doctorName", filters.doctorName);
+  }
+  if (filters.fromDate) {
+    params.set("fromDate", filters.fromDate);
+  }
+  if (filters.toDate) {
+    params.set("toDate", filters.toDate);
+  }
+  if (filters.search && filters.search.trim()) {
+    params.set("search", filters.search.trim());
+  }
+  return AxiosInstance.get(`GetTherapyBookingList?${params.toString()}`);
 };
 
 export const UpdateStayCheckInOut = (bookingId, ClinicId) => {
   return AxiosInstance.post(
     `UpdateStayCheckInOut?bookingId=${bookingId}&ClinicFid=${ClinicId}`,
   );
+};
+
+export const GetAdminAnalyticsOverview = (payload) => {
+  return AxiosInstance.post(`GetAdminAnalyticsOverview`, payload);
+};
+
+export const ExportAdminReport = (payload) => {
+  return AxiosInstance.post(`ExportAdminReport`, payload, {
+    responseType: "blob",
+  });
 };

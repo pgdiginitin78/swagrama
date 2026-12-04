@@ -131,11 +131,11 @@ export const services = [
     title: "Natural Habitat",
     text: "Eco-friendly lifestyle for mind & soul.",
   },
-  {
-    img: Swagurukul,
-    title: "Swagurukul",
-    text: "Learn timeless wisdom for conscious living.",
-  },
+  // {
+  //   img: Swagurukul,
+  //   title: "Swagurukul",
+  //   text: "Learn timeless wisdom for conscious living.",
+  // },
 ];
 
 export const staggerContainer = {

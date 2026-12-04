@@ -151,7 +151,7 @@ const Navbar = () => {
     { name: "स्वउपचारसेवा Healing Services", path: "/healing" },
     { name: "स्वसदस्यत्व Membership", path: "/membership" },
     { name: "स्वकर्मण्य Community Activities", path: "/community-activities" },
-    { name: "स्वगुरुकुल Commune", path: "/commune" },
+    // { name: "स्वगुरुकुल Commune", path: "/commune" },
     { name: "स्वविपणि E Shop", path: "/eShop" },
     { name: "स्वप्राप्त Feeds", path: "/feeds" },
     { name: "स्ववर्षपद Calendar", path: "/calendar" },

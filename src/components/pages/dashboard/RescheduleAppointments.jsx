@@ -9,7 +9,7 @@ import {
   CalendarMonth as CalendarMonthIcon,
   AccessTime as AccessTimeIcon,
 } from "@mui/icons-material";
-import { Stethoscope, Clock } from "lucide-react";
+import { Stethoscope, Clock, X } from "lucide-react";
 
 import { useAuth } from "../../../context/AuthContext";
 import { useLoader } from "../../common/commonLoader/LoaderContext";
@@ -21,12 +21,11 @@ import {
 } from "../../../services/bookAppointment/BookAppointmentServices";
 import { getDoctorListByLocationDepartment } from "../../../services/healingServices/opdClinic/OPDClinicServices";
 
-import CancelButtonModal from "../../common/button/CancelButtonModal";
-import CommonButton from "../../common/button/CommonButton";
 import DatePickerField from "../../common/formFields/DatePickerField";
 import DropdownField from "../../common/formFields/DropdownField";
 import { ModalStyle } from "../../common/modalStyle/ModalStyle";
 import { errorAlert, successAlert } from "../../common/toast/CustomToast";
+import { SlotChipSkeletonGrid } from "./components/DashboardSkeletons";
 
 function TimeSlotChip({ slot, isSelected, onSelect }) {
   return (
@@ -37,16 +36,16 @@ function TimeSlotChip({ slot, isSelected, onSelect }) {
       onClick={onSelect}
       disabled={!slot.slotStartTime || slot?.count === 0}
       className={`
-    relative w-full px-2 py-1.5 rounded-lg text-[10px] font-medium
+    relative w-full px-2.5 py-2 rounded-[6px] text-[10px] font-medium
     flex items-center justify-between gap-2 border
     transition-all duration-150
     ${isSelected
-          ? "bg-emerald-500 border-emerald-500 text-white"
+          ? "bg-gradient-to-b from-[#2f4d28] to-[#20351a] border-[#4a7c2c] text-white shadow-xs"
           : slot?.count === 0
             ? "bg-slate-100 border-slate-200 text-slate-400"
             : slot?.count <= 3
-              ? "bg-amber-100 border-amber-300 text-amber-900"
-              : "bg-white border-slate-300 text-slate-800 hover:border-emerald-400"
+              ? "bg-amber-50 border-amber-300 text-amber-900 hover:border-amber-400"
+              : "bg-white border-slate-300 text-slate-800 hover:border-[#4a7c2c]"
         }
     disabled:opacity-60 disabled:cursor-not-allowed
   `}
@@ -58,7 +57,7 @@ function TimeSlotChip({ slot, isSelected, onSelect }) {
       <span
         className={`
       flex-shrink-0 flex items-center justify-center min-w-[20px] h-5 px-1.5
-      rounded-md text-[9px] font-bold
+      rounded-[6px] text-[9px] font-bold
       ${isSelected
             ? "bg-white/20 text-white"
             : slot?.count === 0
@@ -315,7 +314,16 @@ export default function RescheduleAppointments({
               </p>
             </div>
           </div>
-          <CancelButtonModal onClick={onClose} />
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={onClose}
+            aria-label="Close reschedule dialog"
+            className="w-8 h-8 rounded-[6px] bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </motion.button>
         </div>
         <div className="p-4 bg-slate-50 border-b border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] font-medium text-slate-600">
           <div>
@@ -386,7 +394,7 @@ export default function RescheduleAppointments({
 
             {/* Right side: Available Time Slots */}
             <div className="bg-slate-50/50 rounded-xl p-3 border border-slate-100 flex flex-col min-h-[180px]">
-              <label className="text-[10px] font-black text-slate-400  tracking-widest block mb-2 flex items-center gap-1.5">
+              <label className="text-[10px] font-black text-slate-400 tracking-widest block mb-2 flex items-center gap-1.5">
                 <AccessTimeIcon
                   sx={{ fontSize: 13 }}
                   className="text-slate-500"
@@ -403,12 +411,7 @@ export default function RescheduleAppointments({
                     </p>
                   </div>
                 ) : loadingSlots ? (
-                  <div className="flex flex-col items-center justify-center py-6 h-full">
-                    <div className="w-6 h-6 border-2 border-emerald-100 border-t-emerald-600 rounded-full animate-spin" />
-                    <p className="text-slate-400 text-[9px] font-bold mt-1.5">
-                      Checking slots...
-                    </p>
-                  </div>
+                  <SlotChipSkeletonGrid count={6} />
                 ) : doctorSlots.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-6 text-center h-full">
                     <Clock className="w-6 h-6 text-slate-300 mb-1" />
@@ -438,7 +441,7 @@ export default function RescheduleAppointments({
               </div>
 
               {slotError && doctorSlots.length > 0 && (
-                <p className="text-red-500 text-[9px] font-bold mt-2 text-center bg-red-50 py-1 rounded">
+                <p className="text-red-500 text-[9px] font-bold mt-2 text-center bg-red-50 py-1 rounded-[6px]">
                   {slotError}
                 </p>
               )}
@@ -477,18 +480,23 @@ export default function RescheduleAppointments({
           <Divider className="!my-2" />
 
           {/* Footer buttons */}
-          <div className="flex justify-end gap-3">
-            <CommonButton
+          <div className="flex justify-end gap-2.5">
+            <motion.button
               type="button"
-              label="Cancel"
+              whileTap={{ scale: 0.97 }}
               onClick={onClose}
-              className="bg-white border px-4 py-2 border-red-500 text-red-500 hover:bg-red-50 transition-all duration-200 text-xs"
-            />
-            <CommonButton
+              className="h-9 px-4 rounded-[6px] bg-white hover:bg-rose-50 border border-rose-300 text-rose-600 hover:border-rose-500 text-xs font-bold transition-colors"
+            >
+              Cancel
+            </motion.button>
+            <motion.button
               type="submit"
-              label="Confirm Reschedule"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white transition-all duration-200 text-xs shadow-md shadow-emerald-600/20"
-            />
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.97 }}
+              className="h-9 px-5 rounded-[6px] bg-gradient-to-b from-[#2f4d28] to-[#20351a] hover:from-[#3d6332] hover:to-[#284221] border border-[#4a7c2c]/60 text-white text-xs font-bold tracking-[0.01em] shadow-[0_2px_6px_rgba(38,61,33,0.22),inset_0_1px_0_rgba(255,255,255,0.14)] transition-all"
+            >
+              Confirm Reschedule
+            </motion.button>
           </div>
         </form>
       </Box>

@@ -106,6 +106,45 @@ const homeopathyCarouselImages = [
   { id: 3, src: homeopathyConsultationImg, alt: "Expert Consultation" },
 ];
 
+const isValidSessionTime = (t) => {
+  if (!t) return false;
+  const str = t.trim();
+  return !(
+    str.includes("00:00 - 00:00") ||
+    str.includes("00:00:00") ||
+    str === "00:00"
+  );
+};
+
+/**
+ * Deduplicates doctor session rows that share the same time range and weekdays.
+ */
+const getUniqueDoctorSessions = (sessions = []) => {
+  const seen = new Set();
+  return sessions.reduce((acc, session) => {
+    const morning = isValidSessionTime(session.morning)
+      ? session.morning.trim()
+      : null;
+    const rawEvening = isValidSessionTime(session.evening)
+      ? session.evening.trim()
+      : null;
+    const evening =
+      morning && rawEvening && morning === rawEvening ? null : rawEvening;
+    const daysLabel =
+      session.weekDays
+        ?.split(",")
+        .map((d) => d.trim().substring(0, 3))
+        .filter(Boolean)
+        .join(", ") || "";
+    const timeKey = [morning, evening].filter(Boolean).join(" - ");
+    const dedupeKey = `${timeKey}|${daysLabel}`;
+    if (seen.has(dedupeKey)) return acc;
+    seen.add(dedupeKey);
+    acc.push({ morning, evening, daysLabel });
+    return acc;
+  }, []);
+};
+
 function TimeSlotChip({ slot, isSelected, onSelect }) {
   return (
     <motion.button
@@ -1297,67 +1336,52 @@ function AyurvedaForm({
                               );
                             })()}
 
-                            <div className="mt-1 space-y-1">
-                              {doctor?.sessions?.map((session, sIdx) => (
-                                <div
-                                  key={sIdx}
-                                  className="flex flex-wrap items-center gap-1"
-                                >
-                                  <EventAvailableIcon
-                                    style={{ fontSize: 13 }}
-                                    className="text-gray-400"
-                                  />
-                                  {(() => {
-                                    const isValid = (t) => {
-                                      if (!t) return false;
-                                      const str = t.trim();
-                                      return !(
-                                        str.includes("00:00 - 00:00") ||
-                                        str.includes("00:00:00") ||
-                                        str === "00:00"
-                                      );
-                                    };
-                                    const hasMorning = isValid(session.morning);
-                                    const hasEvening = isValid(session.evening);
+                            {(() => {
+                              const uniqueSessions = getUniqueDoctorSessions(
+                                doctor?.sessions,
+                              );
 
-                                    return (
-                                      <>
-                                        {hasMorning && (
-                                          <p className="text-[9px] text-gray-500 font-medium bg-gray-100 px-1.5 py-0.5 rounded sm:text-[12px] sm:px-2">
-                                            {session.morning}
-                                          </p>
-                                        )}
-                                        {hasMorning && hasEvening && (
-                                          <span className="text-[9px] text-gray-400">
-                                            -
-                                          </span>
-                                        )}
-                                        {hasEvening && (
-                                          <p className="text-[9px] text-gray-500 font-medium bg-gray-100 px-1.5 py-0.5 rounded sm:text-[12px] sm:px-2">
-                                            {session.evening}
-                                          </p>
-                                        )}
-                                        {!hasMorning && !hasEvening && (
-                                          <p className="text-[9px] text-gray-500 font-medium bg-gray-100 px-1.5 py-0.5 rounded sm:text-[12px] sm:px-2">
-                                            —
-                                          </p>
-                                        )}
-                                      </>
-                                    );
-                                  })()}
-                                  {doctor.sessions.length > 1 && (
-                                    <span className="text-[12px] text-gray-400 italic ml-1">
-                                      (
-                                      {session.weekDays
-                                        ?.split(",")
-                                        .map((d) => d.trim().substring(0, 3))
-                                        .join(", ")}
-                                      )
-                                    </span>
-                                  )}
+                              return (
+                                <div className="mt-1 space-y-1">
+                                  {uniqueSessions.map((session, sIdx) => (
+                                    <div
+                                      key={sIdx}
+                                      className="flex flex-wrap items-center gap-1"
+                                    >
+                                      <EventAvailableIcon
+                                        style={{ fontSize: 13 }}
+                                        className="text-gray-400"
+                                      />
+                                      {session.morning && (
+                                        <p className="text-[9px] text-gray-500 font-medium bg-gray-100 px-1.5 py-0.5 rounded sm:text-[12px] sm:px-2">
+                                          {session.morning}
+                                        </p>
+                                      )}
+                                      {session.morning && session.evening && (
+                                        <span className="text-[9px] text-gray-400">
+                                          -
+                                        </span>
+                                      )}
+                                      {session.evening && (
+                                        <p className="text-[9px] text-gray-500 font-medium bg-gray-100 px-1.5 py-0.5 rounded sm:text-[12px] sm:px-2">
+                                          {session.evening}
+                                        </p>
+                                      )}
+                                      {!session.morning && !session.evening && (
+                                        <p className="text-[9px] text-gray-500 font-medium bg-gray-100 px-1.5 py-0.5 rounded sm:text-[12px] sm:px-2">
+                                          —
+                                        </p>
+                                      )}
+                                      {uniqueSessions.length > 1 && session.daysLabel && (
+                                        <span className="text-[12px] text-gray-400 italic ml-1">
+                                          ({session.daysLabel})
+                                        </span>
+                                      )}
+                                    </div>
+                                  ))}
                                 </div>
-                              ))}
-                            </div>
+                              );
+                            })()}
                           </div>
                         </div>
                       </motion.div>

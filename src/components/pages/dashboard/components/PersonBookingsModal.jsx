@@ -1,5 +1,6 @@
 import React from "react";
 import { Modal, Box } from "@mui/material";
+import { motion } from "framer-motion";
 import {
   AccessTime as TimeIcon,
   CalendarMonth as CalendarIcon,
@@ -7,12 +8,15 @@ import {
   MedicalServices as MedicalIcon,
   Spa as SpaIcon,
 } from "@mui/icons-material";
+import { X } from "lucide-react";
 import { ModalStyle } from "../../../common/modalStyle/ModalStyle";
-import CancelButtonModal from "../../../common/button/CancelButtonModal";
-import CommonButton from "../../../common/button/CommonButton";
 import MaleIcon from "../../../../assets/3d_male_avatar.webp";
 import FemaleIcon from "../../../../assets/3d_female_avatar.webp";
 import { StatusBadge } from "./ActivityCard";
+import {
+  formatPersonCountLabel,
+  getNatureOrYogaPersonCount,
+} from "../utils/therapyDisplayUtils";
 
 const formatTime = (timeStr) => {
   if (!timeStr || typeof timeStr !== "string") return timeStr || "";
@@ -112,7 +116,16 @@ const PersonBookingsModal = ({
               </p>
             </div>
           </div>
-          <CancelButtonModal onClick={onClose} />
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={onClose}
+            aria-label="Close bookings modal"
+            className="w-8 h-8 rounded-[6px] bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </motion.button>
         </div>
 
         {/* Subheader info strip */}
@@ -172,15 +185,24 @@ const PersonBookingsModal = ({
             const isTherapy =
               String(booking.type || "").toLowerCase().includes("therapy") ||
               Boolean(booking.therapyName || booking.TherapyName);
+            const noOfPersons = getNatureOrYogaPersonCount(booking);
 
             return (
-              <div
+              <motion.div
                 key={bookingId}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.24,
+                  delay: Math.min(idx * 0.035, 0.2),
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                whileHover={{ x: 2 }}
                 onClick={() => {
                   onClose();
                   onSelectBooking(booking);
                 }}
-                className="group relative p-4 bg-white rounded-xl border border-gray-100 hover:border-[#4a7c2c]/40 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+                className="group relative p-4 bg-white rounded-xl border border-gray-100 hover:border-[#4a7c2c]/45 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
               >
                 <div className="flex items-start sm:items-center gap-3.5 min-w-0">
                   <div
@@ -202,9 +224,14 @@ const PersonBookingsModal = ({
                       <span className="text-sm font-bold text-gray-900 group-hover:text-[#4a7c2c] transition-colors truncate">
                         {title}
                       </span>
-                      <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                      <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-[6px]">
                         #{bookingId}
                       </span>
+                      {noOfPersons != null && (
+                        <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-[6px]">
+                          {formatPersonCountLabel(noOfPersons)}
+                        </span>
+                      )}
                     </div>
 
                     <p className="text-[11px] text-gray-400 font-medium mt-0.5">
@@ -235,15 +262,16 @@ const PersonBookingsModal = ({
 
                 <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-50">
                   <StatusBadge status="Completed" />
-                  <button
+                  <motion.button
                     type="button"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-[#4a7c2c] bg-[#f0fdf4] group-hover:bg-[#4a7c2c] group-hover:text-white rounded-lg transition-colors border border-[#4a7c2c]/20"
+                    whileTap={{ scale: 0.96 }}
+                    className="inline-flex items-center gap-1 h-8 px-3 text-xs font-bold text-[#263d21] bg-[#f4f8f1] group-hover:bg-[#263d21] group-hover:text-white rounded-[6px] transition-colors border border-[#d6e4cc] group-hover:border-[#263d21]"
                   >
                     <span>Details</span>
                     <ChevronRightIcon sx={{ fontSize: 15 }} />
-                  </button>
+                  </motion.button>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -253,11 +281,15 @@ const PersonBookingsModal = ({
           <span className="text-xs text-gray-500 font-medium">
             Total {items.length} records found for {userName}
           </span>
-          <CommonButton
-            label="Close"
+          <motion.button
+            type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.97 }}
             onClick={onClose}
-            className="!bg-gray-100 !text-gray-700 hover:!bg-gray-200 !shadow-none font-bold"
-          />
+            className="h-9 px-4 rounded-[6px] bg-gray-100 hover:bg-gray-200 border border-gray-200 text-gray-800 text-xs font-bold transition-colors"
+          >
+            Close
+          </motion.button>
         </div>
       </Box>
     </Modal>

@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import { useForm } from "react-hook-form";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { format, isValid } from "date-fns";
 import {
   CalendarDays,
@@ -17,7 +17,6 @@ import {
   Phone,
   RefreshCw,
   RotateCcw,
-  Search,
   SlidersHorizontal,
   Sparkles,
   Users,
@@ -29,13 +28,19 @@ import {
   GetEnquiryList,
   GetServiceTypeDropdown,
 } from "../../../services/adminDashboard/AdminDashboardServices";
+import CommonButton from "../../common/button/CommonButton";
 import DatePickerField from "../../common/formFields/DatePickerField";
 import DropdownField from "../../common/formFields/DropdownField";
-import InputField from "../../common/formFields/InputField";
+import SearchDropdown from "../../common/formFields/SearchDropdown";
 import CommonPaginationTable from "../../common/table/CommonPaginationTable";
 import { errorAlert, successAlert } from "../../common/toast/CustomToast";
 import { AdminShimmer } from "./dashboard/AdminDashboardSkeleton";
 import EnquiryDetailDrawer from "./enquiries/EnquiryDetailDrawer";
+import {
+  resolveSearchValue,
+  toSearchOption,
+  useAdminKeywordSearch,
+} from "./hooks/useAdminKeywordSearch";
 
 const INITIAL_FILTERS = {
   search: "",
@@ -55,8 +60,6 @@ const DATE_PRESETS = [
   { id: "monthly", label: "This Month" },
   { id: "yearly", label: "This Year" },
 ];
-
-const DEFAULT_STATUS_LIST = ["New", "Interested", "Pending", "Converted", "Lost"];
 
 const ORIGIN_PILL_MAP = {
   Membership: "bg-lime-100 text-[#263d21] border-lime-300",
@@ -111,7 +114,7 @@ const EnquiryDashboard = () => {
   const [originList, setOriginList] = useState([]);
   const [serviceList, setServiceList] = useState([]);
   const [cityList, setCityList] = useState([]);
-  const [statusList, setStatusList] = useState(DEFAULT_STATUS_LIST);
+  const [statusList, setStatusList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [selectedEnquiry, setSelectedEnquiry] = useState(null);
@@ -158,7 +161,7 @@ const EnquiryDashboard = () => {
 
   const { control, watch, setValue, getValues } = useForm({
     defaultValues: {
-      search: "",
+      search: null,
       enquiryByType: findOpt(originOptions, "all"),
       serviceType: findOpt(serviceOptions, "all"),
       city: findOpt(cityOptions, "all"),
@@ -168,79 +171,86 @@ const EnquiryDashboard = () => {
     },
   });
 
+  const {
+    searchOptions,
+    searching,
+    typedSearchRef,
+    noOptionsMessage,
+    handleSearchInputChange,
+    cancelPendingSearch,
+    clearSearchOptions,
+  } = useAdminKeywordSearch({
+    scope: "enquiry",
+    subjectPlural: "applicants",
+    emptyHint: "Type applicant name or mobile...",
+  });
+
   const latestFiltersRef = useRef(filters);
   latestFiltersRef.current = filters;
   const emittedRef = useRef(filters);
   const isSyncingRef = useRef(false);
-  const debounceTimerRef = useRef(null);
 
-  const buildNextFiltersFromValues = useCallback((vals) => {
-    const base = latestFiltersRef.current;
-    const nextFrom = vals.fromDate || null;
-    const nextTo = vals.toDate || null;
-    const fromChanged = dateKeyOf(nextFrom) !== dateKeyOf(base.fromDate);
-    const toChanged = dateKeyOf(nextTo) !== dateKeyOf(base.toDate);
-    return {
-      ...base,
-      search: vals.search ?? "",
-      enquiryByType: vals.enquiryByType?.value ?? "all",
-      serviceType: vals.serviceType?.value ?? "all",
-      city: vals.city?.value ?? "all",
-      status: vals.status?.value ?? "all",
-      datePreset: fromChanged || toChanged ? "all" : base.datePreset,
-      fromDate: nextFrom,
-      toDate: nextTo,
-    };
-  }, []);
+  const buildNextFiltersFromValues = useCallback(
+    (vals) => {
+      const base = latestFiltersRef.current;
+      const nextFrom = vals.fromDate || null;
+      const nextTo = vals.toDate || null;
+      const fromChanged = dateKeyOf(nextFrom) !== dateKeyOf(base.fromDate);
+      const toChanged = dateKeyOf(nextTo) !== dateKeyOf(base.toDate);
+      return {
+        ...base,
+        search: resolveSearchValue(vals.search, typedSearchRef.current),
+        enquiryByType: vals.enquiryByType?.value ?? "all",
+        serviceType: vals.serviceType?.value ?? "all",
+        city: vals.city?.value ?? "all",
+        status: vals.status?.value ?? "all",
+        datePreset: fromChanged || toChanged ? "all" : base.datePreset,
+        fromDate: nextFrom,
+        toDate: nextTo,
+      };
+    },
+    [typedSearchRef],
+  );
 
   const flushFormFilters = useCallback(
     (vals) => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
+      const currentVals = vals ?? getValues();
+      const next = buildNextFiltersFromValues(currentVals);
+      const formSearchVal = String(
+        currentVals.search?.value ?? currentVals.search ?? "",
+      ).trim();
+      if (next.search && formSearchVal !== next.search) {
+        isSyncingRef.current = true;
+        try {
+          setValue("search", toSearchOption(next.search));
+        } finally {
+          isSyncingRef.current = false;
+        }
       }
-      const next = buildNextFiltersFromValues(vals ?? getValues());
+      typedSearchRef.current = "";
+      cancelPendingSearch();
       emittedRef.current = next;
       setPage(0);
       setFilters(next);
     },
-    [buildNextFiltersFromValues, getValues],
+    [
+      buildNextFiltersFromValues,
+      cancelPendingSearch,
+      getValues,
+      setValue,
+      typedSearchRef,
+    ],
   );
 
   useEffect(() => {
     const subscription = watch((vals, { name }) => {
       if (isSyncingRef.current) return;
-      const base = latestFiltersRef.current;
-      const next = buildNextFiltersFromValues(vals);
-      const changed =
-        String(next.search || "") !== String(base.search || "") ||
-        String(next.enquiryByType) !== String(base.enquiryByType) ||
-        String(next.serviceType) !== String(base.serviceType) ||
-        String(next.city) !== String(base.city) ||
-        String(next.status) !== String(base.status) ||
-        dateKeyOf(next.fromDate) !== dateKeyOf(base.fromDate) ||
-        dateKeyOf(next.toDate) !== dateKeyOf(base.toDate);
-
-      if (!changed) return;
-
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
+      if (name === "search" && !vals.search) {
+        clearSearchOptions();
       }
-      const delayMs = name === "search" ? 320 : 120;
-      debounceTimerRef.current = setTimeout(() => {
-        debounceTimerRef.current = null;
-        emittedRef.current = next;
-        setPage(0);
-        setFilters(next);
-      }, delayMs);
     });
-    return () => {
-      subscription.unsubscribe();
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-    };
-  }, [watch, buildNextFiltersFromValues]);
+    return () => subscription.unsubscribe();
+  }, [watch, clearSearchOptions]);
 
   useEffect(() => {
     const prev = emittedRef.current;
@@ -256,31 +266,20 @@ const EnquiryDashboard = () => {
     const isExternalCity = String(filters.city) !== String(prev.city);
     const isExternalStatus = String(filters.status) !== String(prev.status);
 
-    if (
-      (isExternalSearch ||
-        isExternalFrom ||
-        isExternalTo ||
-        isExternalOrigin ||
-        isExternalService ||
-        isExternalCity ||
-        isExternalStatus) &&
-      debounceTimerRef.current
-    ) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-
     isSyncingRef.current = true;
     try {
-      if (isExternalSearch) setValue("search", filters.search || "");
+      if (isExternalSearch) {
+        clearSearchOptions();
+        setValue("search", toSearchOption(filters.search));
+      }
       if (isExternalFrom) setValue("fromDate", filters.fromDate || null);
       if (isExternalTo) setValue("toDate", filters.toDate || null);
 
       const syncSelect = (field, list, val, force) => {
+        if (!force) return;
         const matched = findOpt(list, val);
         const cur = getValues(field);
         if (
-          force ||
           String(cur?.value ?? "").toLowerCase() !==
             String(matched?.value ?? "").toLowerCase() ||
           cur?.label !== matched?.label
@@ -304,6 +303,7 @@ const EnquiryDashboard = () => {
     serviceOptions,
     cityOptions,
     statusOptions,
+    clearSearchOptions,
     setValue,
     getValues,
   ]);
@@ -363,7 +363,7 @@ const EnquiryDashboard = () => {
           setCityList((prev) => mergeUniqueStrings(prev, resData.cities));
         }
         if (Array.isArray(fo?.statuses) && fo.statuses.length > 0) {
-          setStatusList(mergeUniqueStrings(DEFAULT_STATUS_LIST, fo.statuses));
+          setStatusList((prev) => mergeUniqueStrings(prev, fo.statuses));
         }
         hasLoadedRef.current = true;
       } catch (err) {
@@ -473,6 +473,20 @@ const EnquiryDashboard = () => {
   };
 
   const resetAll = () => {
+    isSyncingRef.current = true;
+    try {
+      clearSearchOptions();
+      setValue("search", null);
+      setValue("fromDate", null);
+      setValue("toDate", null);
+      setValue("enquiryByType", originOptions[0]);
+      setValue("serviceType", serviceOptions[0]);
+      setValue("city", cityOptions[0]);
+      setValue("status", statusOptions[0]);
+    } finally {
+      isSyncingRef.current = false;
+    }
+    emittedRef.current = INITIAL_FILTERS;
     setPage(0);
     setFilters(INITIAL_FILTERS);
   };
@@ -617,37 +631,31 @@ const EnquiryDashboard = () => {
   ];
 
   return (
-    <div className="min-h-full bg-[#f4f7f1] pb-10">
-      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 pt-4 space-y-5">
-        <motion.header
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0f1f0f] via-[#1c351b] to-[#263d21] text-white px-5 py-4 shadow-md"
-        >
-          <div className="pointer-events-none absolute -top-12 right-12 w-40 h-40 rounded-full bg-[#a3e635]/10 blur-3xl" />
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="w-11 h-11 rounded-[6px] bg-[#a3e635]/15 border border-[#a3e635]/30 flex items-center justify-center shrink-0">
-                <MessageSquareText className="w-5 h-5 text-[#a3e635]" />
+    <div className="min-h-full bg-[#f4f7f1] pb-6">
+      <div className="max-w-[1600px] mx-auto px-2.5 sm:px-3.5 lg:px-4 pt-2.5 sm:pt-3 space-y-3">
+        <header className="relative overflow-hidden rounded-xl bg-gradient-to-r from-[#0f1f0f] via-[#1c351b] to-[#263d21] text-white px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-sm">
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[5px] bg-[#a3e635]/15 border border-[#a3e635]/30 flex items-center justify-center shrink-0">
+                <MessageSquareText className="w-4 h-4 text-[#a3e635]" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-lg sm:text-xl font-black tracking-tight text-white">
+                  <h1 className="text-base sm:text-lg font-black tracking-tight text-white leading-tight">
                     Swagrama Enquiry Desk
                   </h1>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-[#d9f99d]">
+                  <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[9.5px] font-bold text-[#d9f99d]">
                     {count.toLocaleString("en-IN")} Enquiries
                   </span>
                 </div>
-                <p className="text-xs text-white/75 mt-0.5 font-medium">
+                <p className="text-[11px] text-white/75 mt-0.5 font-medium">
                   Lead triage, multi-facet filtering, instant contact inspection
                   &amp; CSV reporting
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -655,10 +663,10 @@ const EnquiryDashboard = () => {
                   fetchEnquiries(false, filters);
                 }}
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[6px] bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-white transition-colors disabled:opacity-60"
+                className="inline-flex items-center gap-1 h-7 sm:h-8 px-2.5 rounded-[5px] bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold text-white transition-colors disabled:opacity-60"
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+                  className={`w-3 h-3 ${loading ? "animate-spin" : ""}`}
                 />
                 <span>Refresh</span>
               </button>
@@ -667,45 +675,41 @@ const EnquiryDashboard = () => {
                 type="button"
                 onClick={handleExportCsv}
                 disabled={exporting}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[6px] bg-[#a3e635] hover:bg-[#bef264] text-[#0f1f0f] text-xs font-black transition-colors disabled:opacity-60"
+                className="inline-flex items-center gap-1 h-7 sm:h-8 px-2.5 sm:px-3 rounded-[5px] bg-[#a3e635] hover:bg-[#bef264] text-[#0f1f0f] text-[11px] font-black transition-colors disabled:opacity-60"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3 h-3" />
                 <span>{exporting ? "Exporting..." : "Export CSV"}</span>
               </button>
             </div>
           </div>
-        </motion.header>
+        </header>
 
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {kpiCards.map((card, idx) => {
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
+          {kpiCards.map((card) => {
             const IconComp = card.icon;
             return (
-              <motion.div
+              <div
                 key={card.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: idx * 0.04 }}
-                whileHover={{ y: -2 }}
                 onClick={card.onClick}
-                className={`rounded-2xl p-4 cursor-pointer transition-all flex items-center justify-between gap-3 ${
+                className={`rounded-xl p-2.5 sm:p-3 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 flex items-center justify-between gap-2 ${
                   card.dark
-                    ? "bg-gradient-to-br from-[#263d21] via-[#1b3117] to-[#0f1f0f] text-white shadow-lg shadow-emerald-950/15"
+                    ? "bg-gradient-to-br from-[#263d21] via-[#1b3117] to-[#0f1f0f] text-white shadow-md shadow-emerald-950/15"
                     : "bg-white border border-[#dce6d5] hover:border-[#4a7c2c]/60 text-[#0f1f0f] shadow-xs"
                 }`}
               >
-                <div>
+                <div className="min-w-0">
                   <p
-                    className={`text-[11px] font-bold uppercase tracking-wider ${
+                    className={`text-[10px] font-bold uppercase tracking-wider truncate ${
                       card.dark ? "text-[#bef264]" : "text-gray-400"
                     }`}
                   >
                     {card.label}
                   </p>
-                  <p className="text-2xl font-black tracking-tight mt-1">
+                  <p className="text-lg sm:text-xl font-black tracking-tight mt-0.5 leading-none">
                     {Number(card.value || 0).toLocaleString("en-IN")}
                   </p>
                   <p
-                    className={`text-[10px] font-semibold mt-0.5 ${
+                    className={`text-[9.5px] font-semibold mt-0.5 truncate ${
                       card.dark ? "text-white/70" : "text-gray-500"
                     }`}
                   >
@@ -713,31 +717,146 @@ const EnquiryDashboard = () => {
                   </p>
                 </div>
                 <div
-                  className={`w-10 h-10 rounded-[6px] flex items-center justify-center shrink-0 ${
+                  className={`w-8 h-8 rounded-[5px] flex items-center justify-center shrink-0 ${
                     card.dark
                       ? "bg-[#a3e635]/15 border border-[#a3e635]/30 text-[#a3e635]"
                       : "bg-[#f0fdf4] border border-[#bbf7d0] text-[#263d21]"
                   }`}
                 >
-                  <IconComp className="w-5 h-5" />
+                  <IconComp className="w-4 h-4" />
                 </div>
-              </motion.div>
+              </div>
             );
           })}
         </section>
 
-        <motion.section
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-          className="bg-white border border-[#dce6d5] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4"
-        >
-    
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-[#eff4eb]">
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="inline-flex items-center gap-1.5 text-xs font-black text-[#0f1f0f] mr-1">
-                <SlidersHorizontal className="w-4 h-4 text-[#4a7c2c]" />
-                <span>Origin Tabs</span>
+        <section className="bg-white border border-[#dce6d5] rounded-xl p-2.5 sm:p-3.5 shadow-sm space-y-2.5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              flushFormFilters();
+            }}
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 items-center">
+              <div className="xl:col-span-2 flex items-center">
+                <SearchDropdown
+                  control={control}
+                  name="search"
+                  placeholder="Search applicant name or mobile..."
+                  searchIcon={true}
+                  isClearable={true}
+                  isLoading={searching}
+                  noOptionsMessage={noOptionsMessage}
+                  dataArray={searchOptions}
+                  handleInputChange={handleSearchInputChange}
+                />
+              </div>
+
+              <div className="w-full">
+                <DatePickerField
+                  control={control}
+                  name="fromDate"
+                  label="From Date"
+                  inputFormat="dd-MM-yyyy"
+                  disableFuture
+                />
+              </div>
+
+              <div className="w-full">
+                <DatePickerField
+                  control={control}
+                  name="toDate"
+                  label="To Date"
+                  inputFormat="dd-MM-yyyy"
+                  disableFuture
+                />
+              </div>
+
+              <div className="w-full">
+                <DropdownField
+                  control={control}
+                  name="enquiryByType"
+                  placeholder="Origin"
+                  dataArray={originOptions}
+                  isSearchable
+                />
+              </div>
+
+              <div className="w-full">
+                <DropdownField
+                  control={control}
+                  name="serviceType"
+                  placeholder="Service Interest"
+                  dataArray={serviceOptions}
+                  isSearchable
+                />
+              </div>
+
+              <div className="w-full">
+                <DropdownField
+                  control={control}
+                  name="city"
+                  placeholder="City"
+                  dataArray={cityOptions}
+                  isSearchable
+                />
+              </div>
+
+              <div className="w-full">
+                <DropdownField
+                  control={control}
+                  name="status"
+                  placeholder="Lead Status"
+                  dataArray={statusOptions}
+                  isSearchable
+                />
+              </div>
+
+              <div className="flex items-center">
+                <CommonButton
+                  type="submit"
+                  searchIcon={true}
+                  className="h-[36px] bg-gradient-to-b from-[#2f4d28] to-[#20351a] text-white hover:from-[#3d6332] hover:to-[#284221] border border-[#4a7c2c]/60 shadow-xs transition-all"
+                />
+              </div>
+            </div>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#edf3e8]">
+            <div className="inline-flex items-center p-0.5 bg-[#eff4eb] border border-[#d6e2cd] rounded-[5px]">
+              {DATE_PRESETS.map((preset) => {
+                const isActive =
+                  filters.datePreset === preset.id &&
+                  !filters.fromDate &&
+                  !filters.toDate;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setPage(0);
+                      setFilters((p) => ({
+                        ...p,
+                        datePreset: preset.id,
+                        fromDate: null,
+                        toDate: null,
+                      }));
+                    }}
+                    className={`relative h-7 px-2.5 rounded-[5px] text-[11px] font-bold transition-colors duration-150 active:scale-[0.97] ${
+                      isActive
+                        ? "bg-gradient-to-b from-[#2f4d28] to-[#20351a] text-white shadow-xs"
+                        : "text-gray-600 hover:text-[#263d21]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1 flex-wrap">
+              <div className="inline-flex items-center gap-1 text-[10.5px] font-black text-[#0f1f0f] mr-0.5">
+                <SlidersHorizontal className="w-3 h-3 text-[#4a7c2c]" />
               </div>
               <button
                 type="button"
@@ -745,7 +864,7 @@ const EnquiryDashboard = () => {
                   setPage(0);
                   setFilters((p) => ({ ...p, enquiryByType: "all" }));
                 }}
-                className={`h-8 px-3 rounded-[6px] text-xs font-bold transition-colors ${
+                className={`h-7 px-2.5 rounded-[5px] text-[11px] font-bold transition-colors ${
                   filters.enquiryByType === "all"
                     ? "bg-[#263d21] text-white"
                     : "bg-[#f4f7f1] text-[#263d21] hover:bg-[#e5ede0]"
@@ -765,7 +884,7 @@ const EnquiryDashboard = () => {
                         p.enquiryByType === origin ? "all" : origin,
                     }));
                   }}
-                  className={`h-8 px-3 rounded-[6px] text-xs font-bold transition-colors ${
+                  className={`h-7 px-2.5 rounded-[5px] text-[11px] font-bold transition-colors ${
                     filters.enquiryByType === origin
                       ? "bg-[#263d21] text-white"
                       : "bg-[#f4f7f1] text-[#263d21] hover:bg-[#e5ede0]"
@@ -775,127 +894,19 @@ const EnquiryDashboard = () => {
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={resetAll}
+              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[5px] bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-[11px] font-bold transition-all duration-150 active:scale-[0.97]"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span className="hidden sm:inline">Reset</span>
+            </button>
           </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {DATE_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => {
-                  setPage(0);
-                  setFilters((p) => ({
-                    ...p,
-                    datePreset: preset.id,
-                    fromDate: null,
-                    toDate: null,
-                  }));
-                }}
-                className={`h-8 px-2.5 rounded-[6px] text-[11px] font-bold transition-colors border ${
-                  filters.datePreset === preset.id &&
-                  !filters.fromDate &&
-                  !filters.toDate
-                    ? "bg-[#4a7c2c] text-white border-[#4a7c2c]"
-                    : "bg-white text-gray-600 border-[#dce6d5] hover:bg-[#f4f7f1]"
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          flushFormFilters();
-        }}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 items-center"
-      >
-            <div className="xl:col-span-2 flex items-center gap-2">
-              <div className="flex-1 min-w-0">
-                <InputField
-                  control={control}
-                  name="search"
-                  label="Search Name, #ID, Phone, Email..."
-                  dontCapitalize
-                />
-              </div>
-              <button
-                type="submit"
-                title="Apply search"
-                className="h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-[6px] bg-gradient-to-b from-[#2f4d28] to-[#20351a] hover:from-[#3d6332] hover:to-[#284221] text-white transition-all"
-              >
-                <Search className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <DropdownField
-                control={control}
-                name="enquiryByType"
-                placeholder="Origin"
-                dataArray={originOptions}
-              />
-            </div>
-
-            <div>
-              <DropdownField
-                control={control}
-                name="serviceType"
-                placeholder="Service Interest"
-                dataArray={serviceOptions}
-              />
-            </div>
-
-            <div>
-              <DropdownField
-                control={control}
-                name="city"
-                placeholder="City"
-                dataArray={cityOptions}
-              />
-            </div>
-
-            <div>
-              <DropdownField
-                control={control}
-                name="status"
-                placeholder="Lead Status"
-                dataArray={statusOptions}
-              />
-            </div>
-
-            <div>
-              <DatePickerField
-                control={control}
-                name="fromDate"
-                label="From Date"
-                inputFormat="dd-MM-yyyy"
-                disableFuture
-              />
-            </div>
-
-              <div className="flex-1 min-w-0">
-                <DatePickerField
-                  control={control}
-                  name="toDate"
-                  label="To Date"
-                  inputFormat="dd-MM-yyyy"
-                  disableFuture
-                />
-              </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={resetAll}
-                className="h-9 px-3 rounded-[6px] bg-[#faf8f3] hover:bg-rose-50 border border-[#dce6d5] hover:border-rose-200 text-gray-700 hover:text-rose-700 text-xs font-bold transition-colors shrink-0 inline-flex items-center gap-1"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset</span>
-              </button>
-            </div>
-          </form>
           {activeChips.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap pt-1">
-              <span className="text-[10px] font-black uppercase tracking-wider text-gray-400">
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <span className="text-[9.5px] font-black uppercase tracking-wider text-gray-400">
                 Active Filters:
               </span>
               {activeChips.map((chip) => (
@@ -903,114 +914,85 @@ const EnquiryDashboard = () => {
                   key={chip.key}
                   type="button"
                   onClick={() => clearChip(chip.key)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#f0fdf4] border border-[#bbf7d0] text-[11px] font-bold text-[#263d21] hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 transition-colors"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[#f0fdf4] border border-[#bbf7d0] text-[10.5px] font-bold text-[#263d21] hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 transition-colors"
                 >
                   <span>{chip.label}</span>
-                  <X className="w-3 h-3" />
+                  <X className="w-2.5 h-2.5" />
                 </button>
               ))}
             </div>
           )}
-        </motion.section>
+        </section>
 
-        <motion.section
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="bg-white border border-[#dce6d5] rounded-2xl p-4 sm:p-5 shadow-sm"
-        >
-          <AnimatePresence mode="wait" initial={false}>
-            {loading && !hasLoadedRef.current ? (
-              <motion.div
-                key="enq-skeleton"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.16 }}
-                className="space-y-3"
-              >
-                {[1, 2, 3, 4, 5, 6].map((i) => (
-                  <AdminShimmer key={i} className="h-12 w-full rounded-xl" />
-                ))}
-              </motion.div>
-            ) : enquiryList?.length > 0 ? (
-              <motion.div
-                key="enq-table"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.22 }}
-              >
-                <CommonPaginationTable
-                  tableHeading="Enquiries Ledger"
-                  dataResult={enquiryList}
-                  page={page}
-                  rowsPerPage={ROWS_PER_PAGE}
-                  setPage={handleSetPage}
-                  count={count}
-                  tableClass="max-h-[540px] cursor-pointer"
-                  populateTable={(forPagination) =>
-                    fetchEnquiries(forPagination === true, filters)
-                  }
-                  handleSelectedRow={(row) => {
-                    setSelectedEnquiry(row);
-                    setDrawerOpen(true);
-                  }}
-                  customRowBgColor="#e7f5e1"
-                  renderInput={renderInput}
-                  editableColumns={[
-                    "id",
-                    "origin",
-                    "applicant",
-                    "service",
-                    "city",
-                    "mobile",
-                    "created_Date",
-                  ]}
-                  removeHeaders={[
-                    "message",
-                    "enquiryDuration",
-                    "createdBy",
-                    "createdName",
-                    "email",
-                    "contactMode",
-                    "status",
-                  ]}
-                />
-              </motion.div>
-            ) : !loading ? (
-              <motion.div
-                key="enq-empty"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.22 }}
-                className="py-16 text-center bg-[#f8faf6] rounded-2xl border border-dashed border-[#cddbc5]"
-              >
-                <Inbox className="w-10 h-10 text-[#4a7c2c]/50 mx-auto mb-2" />
-                <p className="text-sm font-extrabold text-[#0f1f0f]">
-                  No Enquiries Match Selected Filters
-                </p>
-                <p className="text-xs text-gray-500 mt-1">
-                  Try clearing filters or widening the date range.
-                </p>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="enq-loading"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.16 }}
-                className="space-y-3"
-              >
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <AdminShimmer key={i} className="h-12 w-full rounded-xl" />
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.section>
+        <section className="bg-white border border-[#dce6d5] rounded-xl p-3 sm:p-3.5 shadow-sm">
+          {loading && !hasLoadedRef.current ? (
+            <div className="space-y-2">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <AdminShimmer key={i} className="h-9 w-full rounded-lg" />
+              ))}
+            </div>
+          ) : enquiryList?.length > 0 ? (
+            <motion.div
+              key="enq-table"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.15, ease: "easeOut" }}
+            >
+              <CommonPaginationTable
+                tableHeading="Enquiries Ledger"
+                dataResult={enquiryList}
+                page={page}
+                rowsPerPage={ROWS_PER_PAGE}
+                setPage={handleSetPage}
+                count={count}
+                tableClass="max-h-[400px] cursor-pointer no-scrollbar"
+                populateTable={(forPagination) =>
+                  fetchEnquiries(forPagination === true, filters)
+                }
+                handleSelectedRow={(row) => {
+                  setSelectedEnquiry(row);
+                  setDrawerOpen(true);
+                }}
+                customRowBgColor="#e7f5e1"
+                renderInput={renderInput}
+                editableColumns={[
+                  "id",
+                  "origin",
+                  "applicant",
+                  "service",
+                  "city",
+                  "mobile",
+                  "created_Date",
+                ]}
+                removeHeaders={[
+                  "message",
+                  "enquiryDuration",
+                  "createdBy",
+                  "createdName",
+                  "email",
+                  "contactMode",
+                  "status",
+                ]}
+              />
+            </motion.div>
+          ) : !loading ? (
+            <div className="py-12 text-center bg-[#f8faf6] rounded-xl border border-dashed border-[#cddbc5]">
+              <Inbox className="w-8 h-8 text-[#4a7c2c]/50 mx-auto mb-2" />
+              <p className="text-xs font-extrabold text-[#0f1f0f]">
+                No Enquiries Match Selected Filters
+              </p>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                Try clearing filters or widening the date range.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <AdminShimmer key={i} className="h-9 w-full rounded-lg" />
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
       <EnquiryDetailDrawer
@@ -1022,4 +1004,4 @@ const EnquiryDashboard = () => {
   );
 };
 
-export default EnquiryDashboard;
+export default React.memo(EnquiryDashboard);

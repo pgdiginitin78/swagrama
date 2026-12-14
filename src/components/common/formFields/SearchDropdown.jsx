@@ -23,7 +23,9 @@ const SearchDropdown = ({
   isClearable,
   onChange,
   defaultValue,
-  autoFocus
+  autoFocus,
+  isLoading = false,
+  noOptionsMessage
 }) => {
   const [width, setWidth] = useState(0);
   const [placeHolderTop, setPlaceHolderTop] = useState(false);
@@ -36,14 +38,19 @@ const SearchDropdown = ({
   let bgColor = "rgba(255, 255, 255, 1)";
 
   useLayoutEffect(() => {
-    if (isClearable == true) {
-      let inPx = `${ref.current.offsetWidth - 96}px`;
-      setWidth(inPx);
-    } else {
-      let inPx = `${ref.current.offsetWidth - 64}px`;
-      setWidth(inPx);
+    const updateWidth = () => {
+      if (!ref.current) return;
+      const deduction = isClearable == true ? 96 : 64;
+      setWidth(`${Math.max(120, ref.current.offsetWidth - deduction)}px`);
+    };
+    updateWidth();
+    if (typeof ResizeObserver !== "undefined" && ref.current) {
+      const ro = new ResizeObserver(updateWidth);
+      ro.observe(ref.current);
+      return () => ro.disconnect();
     }
-  }, []);
+    return undefined;
+  }, [isClearable]);
 
   if (menuPlacement) {
   } else {
@@ -58,7 +65,7 @@ const SearchDropdown = ({
       ...styles,
       position: "absolute",
       boxShadow: "0 20px 54px 0 rgba(0,0,0,0.2)",
-      zIndex: 20,
+      zIndex: 9999,
       fontStyle: "normal",
       fontSize: "14px",
       lineHeight: "24px",
@@ -161,8 +168,10 @@ const SearchDropdown = ({
     },
   };
 
-  const fnhandleInputChange = (inputValue, { action, prevInputValue }) => {
-    handleInputChange(inputValue);
+  const fnhandleInputChange = (inputValue, meta) => {
+    if (handleInputChange) {
+      handleInputChange(inputValue, meta);
+    }
   };
 
 
@@ -181,7 +190,7 @@ const SearchDropdown = ({
               {...field}
               ref={autoFocus}
          
-              options={dataArray}
+              options={Array.isArray(dataArray) ? dataArray : []}
               defaultValue={defaultValue}
               isMulti={isMulti}
               label={label}
@@ -189,6 +198,8 @@ const SearchDropdown = ({
               placeholder={placeholder}
               openMenuOnClick={false}
               isClearable={isClearable}
+              isLoading={isLoading}
+              {...(noOptionsMessage ? { noOptionsMessage } : {})}
               clearValue={true}
               styles={selectStyles}
               menuPlacement={menuPlacement}

@@ -35,8 +35,9 @@ import {
 
 const groupBookingsByPerson = (list = [], defaultType = "Activity") => {
   const groupsMap = new Map();
+  const safeList = Array.isArray(list) ? list : [];
 
-  list.forEach((item) => {
+  safeList.forEach((item) => {
     const rawName = item.userName || item.name || item.patientName || "User";
     const key = (
       item.userId ||

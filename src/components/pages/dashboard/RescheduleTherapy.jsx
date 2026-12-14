@@ -16,7 +16,8 @@ import { useLoader } from "../../common/commonLoader/LoaderContext";
 
 import {
   BookDetoxTherapy,
-  GetTherapySlots
+  GetTherapySlots,
+  TherapySlots,
 } from "../../../services/healingServices/detoxTherapyServices/DetoxTherapyServices";
 import DatePickerField from "../../common/formFields/DatePickerField";
 import { ModalStyle } from "../../common/modalStyle/ModalStyle";
@@ -61,33 +62,6 @@ const validationSchema = yup.object().shape({
     .typeError("Date is required"),
 });
 
-const generateTimeSlots = (durationInMinutes) => {
-  const duration = parseInt(durationInMinutes) || 30;
-  const slots = [];
-  let currentMinutes = 9 * 60; // 9:00 AM
-  const endMinutes = 19 * 60; // 7:00 PM
-
-  while (currentMinutes + duration <= endMinutes) {
-    const startH = Math.floor(currentMinutes / 60);
-    const startM = currentMinutes % 60;
-    const endMins = currentMinutes + duration;
-    const endH = Math.floor(endMins / 60);
-    const endM = endMins % 60;
-
-    const formatTimeStr = (h, m) =>
-      `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
-
-    slots.push({
-      slotStartTime: formatTimeStr(startH, startM),
-      slotEndTime: formatTimeStr(endH, endM),
-      isAvailable: true,
-    });
-
-    currentMinutes += duration;
-  }
-  return slots;
-};
-
 export default function RescheduleTherapy({
   open,
   onClose,
@@ -100,15 +74,10 @@ export default function RescheduleTherapy({
   const [slotError, setSlotError] = useState("");
 
   const [bookedSlots, setBookedSlots] = useState([]);
-  const [therapySlots] = useState(() =>
-    generateTimeSlots(bookingData?.duration),
-  );
-
+  const [therapySlots, setTherapySlots] = useState([]);
 
   const { user } = useAuth();
   const { setIsLoading } = useLoader();
-
-  console.log("bookingData", bookingData);
 
   const {
     handleSubmit,
@@ -192,25 +161,56 @@ export default function RescheduleTherapy({
   });
 
   useEffect(() => {
-    if (appointmentDate !== null) {
-      setLoadingSlots(true);
-      if (bookingData?.date) {
-        const formattedDate = format(appointmentDate, "yyyy-MM-dd");
-        GetTherapySlots(formattedDate, bookingData?.serviceId, formattedDate, 5)
-          .then((res) => {
-            console.log("slotsData", res?.data.data);
-            setBookedSlots(res.data.data);
-            setLoadingSlots(false);
-          })
-          .catch((err) => {
-            setBookedSlots([]);
-            setLoadingSlots(false);
-          });
-      }
+    const serviceId = bookingData?.serviceId || bookingData?.serviceFid;
+    if (!open || !appointmentDate || !serviceId) {
+      setTherapySlots([]);
+      setBookedSlots([]);
+      return;
     }
-  }, [bookingData, appointmentDate]);
 
-  console.log("services", therapySlots);
+    let cancelled = false;
+    setLoadingSlots(true);
+    const formattedDate = format(new Date(appointmentDate), "yyyy-MM-dd");
+
+    Promise.all([
+      TherapySlots(serviceId, formattedDate).catch(() => null),
+      GetTherapySlots(formattedDate, serviceId, formattedDate, 5).catch(() => null),
+    ])
+      .then(([availRes, bookedRes]) => {
+        if (cancelled) return;
+        const rawAvail = Array.isArray(availRes?.data?.data)
+          ? availRes.data.data
+          : [];
+        const uniqueMap = new Map();
+        rawAvail.forEach((item) => {
+          const start = String(item?.startTime ?? "").trim();
+          const end = String(item?.endTime ?? "").trim();
+          if (!start) return;
+          const key = `${start}|${end}`;
+          if (!uniqueMap.has(key)) {
+            uniqueMap.set(key, {
+              slotStartTime: start,
+              slotEndTime: end,
+              isAvailable: true,
+            });
+          }
+        });
+        const sorted = Array.from(uniqueMap.values()).sort((a, b) =>
+          a.slotStartTime.localeCompare(b.slotStartTime),
+        );
+        setTherapySlots(sorted);
+        setBookedSlots(
+          Array.isArray(bookedRes?.data?.data) ? bookedRes.data.data : [],
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSlots(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, bookingData?.serviceId, bookingData?.serviceFid, appointmentDate]);
 
   if (!open) return null;
 
@@ -327,7 +327,7 @@ export default function RescheduleTherapy({
               <div className="flex-1">
                 {loadingSlots ? (
                   <SlotChipSkeletonGrid count={6} />
-                ) : therapySlots?.length > 0 ? (
+                ) : Array.isArray(therapySlots) && therapySlots.length > 0 ? (
                   <div className="grid grid-cols-2 gap-2 max-h-[160px] overflow-y-auto pr-1 no-scrollbar">
                     {therapySlots.map((slot, index) => {
                       const isToday =

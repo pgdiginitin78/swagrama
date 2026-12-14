@@ -20,9 +20,24 @@ export const getPatientDataByMobileNo = (
   type,
   ClinicId,
 ) => {
-  return AxiosInstance.get(
-    `Patients?contactNumber=${contactNumber}&userId=${userId}&Type=${type}&ClinicId=${ClinicId}`,
-  );
+  const params = new URLSearchParams();
+  if (
+    contactNumber !== undefined &&
+    contactNumber !== null &&
+    String(contactNumber).trim() !== ""
+  ) {
+    params.set("contactNumber", String(contactNumber).trim());
+  }
+  if (userId !== undefined && userId !== null && userId !== "") {
+    params.set("userId", String(userId));
+  }
+  if (type !== undefined && type !== null && type !== "") {
+    params.set("Type", String(type));
+  }
+  if (ClinicId !== undefined && ClinicId !== null && ClinicId !== "") {
+    params.set("ClinicId", String(ClinicId));
+  }
+  return AxiosInstance.get(`Patients?${params.toString()}`);
 };
 
 export const getServicesByClinicId = (clinicId, userId, doctorId) => {

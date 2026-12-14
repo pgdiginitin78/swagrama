@@ -41,17 +41,19 @@ const OPDClinic = () => {
   const [loadingDoctors, setLoadingDoctors] = useState(false);
   const [selectedDoctorId, setSelectedDoctorId] = useState(null);
 
-  const activeDept = departmentList[activeTab] ?? null;
+  const safeDepartmentList = Array.isArray(departmentList)
+    ? departmentList
+    : [];
+  const activeDept = safeDepartmentList[activeTab] ?? null;
   const activeGradient = activeDept ? getDeptGradient(activeDept?.departmentName) : "";
 
-  console.log("departmentList",departmentList);
-  
+  console.log("departmentList", departmentList);
 
   useEffect(() => {
     setLoadingDepts(true);
     getDepartmentList(5)
       .then((res) => {
-        const data = res?.data?.data || [];
+        const data = Array.isArray(res?.data?.data) ? res.data.data : [];
         setDepartmentList(data);
       })
       .catch(() => setDepartmentList([]))
@@ -66,7 +68,9 @@ const OPDClinic = () => {
     setLoadingDoctors(true);
     setSelectedDoctorId(null);
     getDoctorListByLocationDepartment(5, activeDept.departmentName)
-      .then((res) => setDoctorList(res.data.data ?? []))
+      .then((res) =>
+        setDoctorList(Array.isArray(res?.data?.data) ? res.data.data : []),
+      )
       .catch(() => setDoctorList([]))
       .finally(() => setLoadingDoctors(false));
   }, [activeTab, departmentList, activeDept]);
@@ -111,14 +115,14 @@ const OPDClinic = () => {
           <div className="flex justify-center mb-4">
             <div className="w-8 h-8 border-4 border-green-200 border-t-green-600 rounded-full animate-spin" />
           </div>
-        ) : departmentList?.length === 0 ? (
+        ) : safeDepartmentList.length === 0 ? (
           <p className="text-center text-sm text-gray-400 mb-4">
             No departments available.
           </p>
         ) : (
           <div className="flex justify-center mb-4">
             <div className="inline-flex bg-white/80 backdrop-blur-xl p-1.5 rounded-xl shadow-2xl border border-green-200">
-              {departmentList?.map((dept, index) => {
+              {safeDepartmentList.map((dept, index) => {
                 const Icon = getDeptIcon(dept?.departmentName);
                 const gradient = getDeptGradient(dept?.departmentName);
                 return (
@@ -164,6 +168,7 @@ const OPDClinic = () => {
           setSelectedDoctorId={setSelectedDoctorId}
           activeGradient={activeGradient}
           activeDept={activeDept?.departmentName}
+          activeDeptId={activeDept?.departmentId ?? null}
         />
         {/* // )} */}
       </div>

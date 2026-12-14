@@ -44,6 +44,9 @@ const TermsAndConditon = lazy(
   () => import("./components/pages/terms&conditon/TermsAndConditon"),
 );
 const AdminLayout = lazy(() => import("./components/pages/admin/AdminLayout"));
+const PaymentStatusPage = lazy(
+  () => import("./components/pages/payment/PaymentStatusPage"),
+);
 
 function PageSkeleton() {
   return (
@@ -74,9 +77,13 @@ export default function App() {
           content="SwaGrama is a self-sufficient village connected to cultural roots, embracing the traditional Indian science of health - Ayurveda and Yoga."
         />
       </Helmet>
-      <Navbar />
-      <div className="pt-16 md:pt-20 bg-gradient-to-br from-[#FFF8D6]/60 via-[#F1FFF5]/70 to-[#FFF9F1]/60 outline-none 2xl:mt-8">
-        <ErrorBoundary>
+      <div className="print:hidden">
+        <ErrorBoundary compact resetKey={location.pathname}>
+          <Navbar />
+        </ErrorBoundary>
+      </div>
+      <div className="pt-16 md:pt-20 bg-gradient-to-br from-[#FFF8D6]/60 via-[#F1FFF5]/70 to-[#FFF9F1]/60 outline-none 2xl:mt-8 print:pt-0 print:mt-0 print:bg-none print:bg-white">
+        <ErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<PageSkeleton />}>
             <Routes location={location} key={location.pathname}>
               <Route path="/" element={<HomePage userData={userData} />} />
@@ -115,25 +122,30 @@ export default function App() {
               <Route path="/dashboard" element={<UserDashboard />} />
               <Route path="/admin/dashboard" element={<AdminLayout />} />
               <Route path="/registration" element={<Registration />} />
+              <Route path="/payment-status" element={<PaymentStatusPage />} />
             </Routes>
           </Suspense>
         </ErrorBoundary>
-        <ToastContainer
-          position="top-right"
-          autoClose={5000}
-          hideProgressBar={false}
-          newestOnTop={false}
-          closeOnClick
-          rtl={false}
-          pauseOnFocusLoss
-          draggable
-          pauseOnHover
-          theme="colored"
-        />
-        <ScrollToTopButton />
+        <div className="print:hidden">
+          <ToastContainer
+            position="top-right"
+            autoClose={5000}
+            hideProgressBar={false}
+            newestOnTop={false}
+            closeOnClick
+            rtl={false}
+            pauseOnFocusLoss
+            draggable
+            pauseOnHover
+            theme="colored"
+          />
+          <ScrollToTopButton />
+        </div>
       </div>
 
-      <Footer />
+      <div className="print:hidden">
+        <Footer />
+      </div>
     </div>
   );
 }

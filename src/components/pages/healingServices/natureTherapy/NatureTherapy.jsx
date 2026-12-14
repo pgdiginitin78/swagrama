@@ -54,11 +54,16 @@ export default function NatureTherapy() {
       .then((res) => {
         const responseData = res?.data?.data;
         if (responseData) {
-          const newServices = responseData.data || [];
+          const newServices = Array.isArray(responseData.data)
+            ? responseData.data
+            : [];
           if (page === 1) {
             setServices(newServices);
           } else {
-            setServices((prev) => [...prev, ...newServices]);
+            setServices((prev) => [
+              ...(Array.isArray(prev) ? prev : []),
+              ...newServices,
+            ]);
           }
           setCount(responseData.totalRecords || 0);
         }
@@ -70,10 +75,11 @@ export default function NatureTherapy() {
   useEffect(() => {
     GetDetoxTherapyByServiceCategory(5)
       .then((res) => {
-        const data = res?.data?.data.filter(
-          (item) => item.therapyType === "Nature Therapy",
+        const rawList = Array.isArray(res?.data?.data) ? res.data.data : [];
+        const data = rawList.filter(
+          (item) => item?.therapyType === "Nature Therapy",
         );
-        if (data?.length) {
+        if (data.length > 0) {
           setServiceCategories([
             {
               serviceGroupId: 0,

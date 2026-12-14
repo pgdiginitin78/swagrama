@@ -53,7 +53,7 @@ export default function SelectField({
               }}
               {...rest}
             >
-              {options.map((option) => (
+              {(Array.isArray(options) ? options : []).map((option) => (
                 <MenuItem key={option.value} value={option.value}>
                   {option.label}
                 </MenuItem>

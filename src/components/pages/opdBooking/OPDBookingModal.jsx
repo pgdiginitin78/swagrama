@@ -201,6 +201,11 @@ export default function OPDBookingModal({
       clinicFid: dataObj.clinicFid?.id,
       patientFid: dataObj.patientFid?.id,
       doctorFid: dataObj?.doctorFid?.id,
+      departmentFid:
+        dataObj?.doctorFid?.departmentFid ??
+        dataObj?.doctorFid?.departmentId ??
+        dataObj?.doctorFid?.departmentID ??
+        null,
       serviceFid: dataObj.serviceFid?.id ? String(dataObj.serviceFid.id) : "",
       appoinmentDate:
         dataObj.appointmentDate &&
@@ -256,7 +261,7 @@ export default function OPDBookingModal({
               finalSaveObj,
               patientFid !== null ? patientFid?.id : userId,
             );
-            if (res.data.statusCode === 201) {
+            if (res.data.status === 200 || res.data.statusCode === 201) {
               successAlert(res.data.message);
               setOpenConfirmationModal(false);
               setIsPaymentPending(false);
@@ -273,6 +278,31 @@ export default function OPDBookingModal({
             setOpenConfirmationModal(false);
             setIsPaymentPending(false);
           },
+          {
+            paymentFor: "OPD",
+            amount: tempObj.amount,
+            opdBookingPayload: finalSaveObj,
+            opdUserId: patientFid !== null ? patientFid?.id : userId,
+            bookingSummary: {
+              title: selectedServiceValue?.label || "OPD Consultation",
+              category: "OPD Consultation",
+              patientName:
+                patientFid?.label ||
+                `${patientFid?.firstName || ""} ${patientFid?.lastName || ""}`.trim(),
+              mobile: patientFid?.mobileNo || "",
+              doctorName: doctorValue?.label || "",
+              bookingDate: tempObj.appointmentDate,
+              bookingTime:
+                selectedTimeSlot?.slotStartTime && selectedTimeSlot?.slotEndTime
+                  ? `${selectedTimeSlot.slotStartTime} - ${selectedTimeSlot.slotEndTime}`
+                  : selectedTimeSlot?.slotStartTime || "",
+              date: tempObj.appointmentDate,
+              slot:
+                selectedTimeSlot?.slotStartTime && selectedTimeSlot?.slotEndTime
+                  ? `${selectedTimeSlot.slotStartTime} - ${selectedTimeSlot.slotEndTime}`
+                  : "",
+            },
+          },
         );
       } else {
         setIsLoading(false);
@@ -288,7 +318,7 @@ export default function OPDBookingModal({
     getLocationList()
       .then((res) => {
         const data = res?.data?.data;
-        if (data?.length) {
+        if (Array.isArray(data) && data.length > 0) {
           const formatted = data.map((item) => ({
             ...item,
             id: item.fid,
@@ -299,7 +329,9 @@ export default function OPDBookingModal({
           const filterLocation = formatted.filter(
             (item) => item.label === "Narhe",
           );
-          setValue("location", filterLocation[0]);
+          setValue("location", filterLocation[0] || null);
+        } else {
+          setLocationListOptions([]);
         }
       })
       .catch((error) => console.error("Error fetching locations:", error));
@@ -310,7 +342,7 @@ export default function OPDBookingModal({
       getClinicList(locationValue?.id)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             setClinicOptions(
               data.map((item) => ({
                 ...item,
@@ -319,18 +351,20 @@ export default function OPDBookingModal({
                 label: item.clinicName,
               })),
             );
+          } else {
+            setClinicOptions([]);
           }
         })
-        .catch((err) => console.error("Error fetching clinics:", err.message));
+        .catch((err) => console.error("Error fetching clinics:", err?.message));
     }
   }, [locationValue]);
 
   useEffect(() => {
-    if (clinicsOptions?.length > 0) {
+    if (Array.isArray(clinicsOptions) && clinicsOptions.length > 0) {
       const filterClinic = clinicsOptions.filter(
         (item) => item.label === "Swagram Community",
       );
-      setValue("clinicFid", filterClinic[0]);
+      setValue("clinicFid", filterClinic[0] || null);
     }
   }, [clinicsOptions, setValue]);
 
@@ -344,15 +378,17 @@ export default function OPDBookingModal({
       getDoctorsByClinicId(clinicFidValue?.id)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             setDoctorOptions(
               data.map((item) => ({
                 ...item,
                 id: item.userId,
                 value: item.userId,
-                label: `${item.firstName} ${item.lName}`,
+                label: `${item.firstName || ""} ${item.lName || ""}`.trim(),
               })),
             );
+          } else {
+            setDoctorOptions([]);
           }
         })
         .catch((error) => error);
@@ -360,32 +396,41 @@ export default function OPDBookingModal({
       getServicesByClinicId(clinicFidValue?.id)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             setServicesOptions(
               data.map((item) => ({
                 ...item,
                 id: item.serviceFid,
                 value: item.serviceFid,
-                label: `${item.serviceName}`,
+                label: `${item.serviceName || ""}`,
               })),
             );
+          } else {
+            setServicesOptions([]);
           }
         })
         .catch((error) => error);
 
-      if (user !== null) {
-        getPatientDataByMobileNo(user?.mobileNo, clinicFidValue?.id)
+      if (user !== null && (user?.userId || user?.mobileNo)) {
+        getPatientDataByMobileNo(
+          user?.mobileNo,
+          user?.userId,
+          "OPD",
+          clinicFidValue?.id,
+        )
           .then((res) => {
             const data = res?.data?.data;
-            if (data?.length) {
+            if (Array.isArray(data) && data.length > 0) {
               setPatientOptions(
                 data.map((item) => ({
                   ...item,
-                  id: item.userId,
-                  value: item.userId,
-                  label: `${item.firstName} ${item.lastName}`,
+                  id: item.userId ?? item.patientId,
+                  value: item.userId ?? item.patientId,
+                  label: `${item.firstName || ""} ${item.lastName || ""}`.trim(),
                 })),
               );
+            } else {
+              setPatientOptions([]);
             }
           })
           .catch((error) => error);
@@ -412,7 +457,7 @@ export default function OPDBookingModal({
       )
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             setDoctorSlots(data);
           } else {
             setDoctorSlots([]);
@@ -427,7 +472,7 @@ export default function OPDBookingModal({
   }, [doctorValue, appointmentDate, clinicFidValue]);
 
   useEffect(() => {
-    if (patientOptions?.length > 0) {
+    if (Array.isArray(patientOptions) && patientOptions.length > 0) {
       const filterPatient = patientOptions.filter(
         (item) => item.id === user?.userId,
       );
@@ -438,12 +483,16 @@ export default function OPDBookingModal({
   useEffect(() => {
     fetch("https://api.ipify.org?format=json")
       .then((res) => res.json())
-      .then((data) => setIpAddress(data.ip))
+      .then((data) => setIpAddress(data?.ip ?? null))
       .catch((error) => console.error("Error:", error));
   }, []);
 
   useEffect(() => {
-    if (selectedTherapy !== undefined && doctorOptions?.length > 0) {
+    if (
+      selectedTherapy !== undefined &&
+      Array.isArray(doctorOptions) &&
+      doctorOptions.length > 0
+    ) {
       const filterdDoctor = doctorOptions.filter(
         (item) => item.id === selectedTherapy?.doctorId,
       );
@@ -700,7 +749,10 @@ export default function OPDBookingModal({
                                 >
                                   <div>
                                     <div className="grid grid-cols-2 gap-2">
-                                      {doctorSlots.map((slot, index) => (
+                                      {(Array.isArray(doctorSlots)
+                                        ? doctorSlots
+                                        : []
+                                      ).map((slot, index) => (
                                         <TimeSlotChip
                                           key={index}
                                           slot={slot}

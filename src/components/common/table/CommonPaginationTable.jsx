@@ -32,7 +32,8 @@ const getComparator = (order, orderBy) => {
 };
 
 const tableSort = (array, comparator) => {
-  const stabilizedThis = array.map((el, index) => [el, index]);
+  const safeArray = Array.isArray(array) ? array : [];
+  const stabilizedThis = safeArray.map((el, index) => [el, index]);
   stabilizedThis.sort((a, b) => {
     const order = comparator(a[0], b[0]);
     if (order !== 0) {
@@ -88,7 +89,11 @@ export default function CommonPaginationTable(props) {
   };
 
   //set rows object to table
-  const allHeaders = Object.keys(dataResult[0]);
+  const safeDataResult = Array.isArray(dataResult) ? dataResult : [];
+  const allHeaders =
+    safeDataResult.length > 0 && safeDataResult[0] && typeof safeDataResult[0] === "object"
+      ? Object.keys(safeDataResult[0])
+      : [];
 
   const headers = removeHeaders
     ? removeHeader(allHeaders, removeHeaders && removeHeaders)

@@ -115,9 +115,9 @@ export const ActiveFilterChips = ({ chips, onRemove }) => {
 };
 
 export const BookingTableSkeleton = () => (
-  <div className="space-y-3">
+  <div className="space-y-2">
     {[1, 2, 3, 4, 5, 6].map((i) => (
-      <AdminShimmer key={i} className="h-12 w-full rounded-xl" />
+      <AdminShimmer key={i} className="h-9 w-full rounded-lg" />
     ))}
   </div>
 );

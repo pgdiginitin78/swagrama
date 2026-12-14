@@ -68,7 +68,7 @@ const IPDWellnessStay = () => {
     return roomImageMap[room.roomTypeId] || EternityRoom;
   };
 
-  const dynamicWellnessServices = roomList.map((room) => {
+  const dynamicWellnessServices = (Array.isArray(roomList) ? roomList : []).map((room) => {
     const image = getRoomImage(room);
 
     const occ = room.maxOccupancy ?? 0;
@@ -98,8 +98,11 @@ const IPDWellnessStay = () => {
   const handleGetRoomList = () => {
     getRoomList()
       .then((res) => {
-        if (res?.status === 200) setRoomList(res.data?.data ?? []);
-        else setRoomList([]);
+        if (res?.status === 200) {
+          setRoomList(Array.isArray(res?.data?.data) ? res.data.data : []);
+        } else {
+          setRoomList([]);
+        }
       })
       .catch(() => setRoomList([]));
   };

@@ -220,7 +220,7 @@ const BeautyTherapyBookingModal = ({ open, handleClose, eventDetails }) => {
     return msg.split(/[^a-z]+/).includes(patientGender);
   };
 
-  const doctorSlots = therapySlots.map((s) => ({
+  const doctorSlots = (Array.isArray(therapySlots) ? therapySlots : []).map((s) => ({
     ...s,
     slotStartTime: s.startTime,
     slotEndTime: s.endTime,
@@ -253,33 +253,43 @@ const BeautyTherapyBookingModal = ({ open, handleClose, eventDetails }) => {
     getServicesByClinicId(5)
       .then((res) => {
         const data = res?.data?.data;
-        if (data?.length) {
+        if (Array.isArray(data) && data.length > 0) {
           const formatted = data.map((item) => ({
             ...item,
             id: item.serviceFid,
             value: item.serviceFid,
-            label: `${item.serviceName}`,
+            label: `${item.serviceName || ""}`,
             charges: item.charges || 0,
           }));
           setServicesOptions(formatted);
+        } else {
+          setServicesOptions([]);
         }
       })
       .catch((error) => console.error(error));
   }, [setValue]);
 
   const handleGetPatientData = () => {
-    getPatientDataByMobileNo(user?.mobileNo, user.userId, "IPD", 5)
+    if (!user?.userId && !user?.mobileNo) {
+      setPatientOptions([]);
+      return;
+    }
+    getPatientDataByMobileNo(user?.mobileNo, user?.userId, "IPD", 5)
       .then((res) => {
-        const data = res?.data?.data || [];
-        const filterData = data.find(
-          (item) => String(item.mobileNo) === String(user?.mobileNo),
-        );
-        if (data?.length) {
+        const data = Array.isArray(res?.data?.data) ? res.data.data : [];
+        const filterData =
+          data.find(
+            (item) => String(item.userId ?? item.patientId) === String(user?.userId),
+          ) ||
+          data.find(
+            (item) => String(item.mobileNo) === String(user?.mobileNo),
+          );
+        if (data.length > 0) {
           setPatientOptions(
             data.map((d) => ({
               ...d,
-              id: d.patientId,
-              value: d.patientId,
+              id: d.userId ?? d.patientId,
+              value: d.userId ?? d.patientId,
               label: `${d.firstName || ""} ${d.lastName || ""}`.trim(),
             })),
           );
@@ -297,6 +307,8 @@ const BeautyTherapyBookingModal = ({ open, handleClose, eventDetails }) => {
             });
             setValue("city", filterData.city || "", { shouldValidate: true });
           }
+        } else {
+          setPatientOptions([]);
         }
       })
       .catch((error) => console.error(error));
@@ -484,6 +496,36 @@ const BeautyTherapyBookingModal = ({ open, handleClose, eventDetails }) => {
               errorAlert(msg);
               setOpenConfirmation(false);
               setIsPaymentPending(false);
+            },
+            {
+              paymentFor: "TherapyBooking",
+              bookingId: bookingId?.therapyBookingId || bookingId,
+              amount: watch("totalAmount"),
+              successMessage: bookingData.message,
+              bookingSummary: {
+                title: eventDetails?.serviceName || "Beauty Therapy",
+                category: "Beauty Therapy",
+                patientName:
+                  patientFid?.label ||
+                  `${patientFid?.firstName || ""} ${patientFid?.lastName || ""}`.trim(),
+                bookingDate: formData?.fromDate || "",
+                fromDate: formData?.fromDate || "",
+                toDate: formData?.toDate || "",
+                bookingTime:
+                  selectedTimeSlot?.slotStartTime &&
+                  selectedTimeSlot?.slotEndTime
+                    ? `${selectedTimeSlot.slotStartTime} - ${selectedTimeSlot.slotEndTime}`
+                    : selectedTimeSlot?.slotStartTime || "",
+                slots: Array.isArray(formData?.slots)
+                  ? formData.slots.map((s) => ({
+                      date: s.SlotDate || formData?.fromDate || "",
+                      startTime: s.slotStart || "",
+                      endTime: s.slotEnd || "",
+                    }))
+                  : [],
+                numberOfSessions: formData?.No_Of_Sessions || 1,
+                duration: eventDetails?.duration || "",
+              },
             },
           );
         } else {

@@ -702,6 +702,35 @@ function StayBookingModal({
               setOpenConfirmationModal(false);
               setIsPaymentPending(false);
             },
+            {
+              paymentFor: "StayBooking",
+              bookingId: bookingId?.bookingId,
+              amount: costs.total,
+              successMessage: bookingData.message,
+              bookingSummary: {
+                title:
+                  selectedService?.roomName ||
+                  selectedService?.name ||
+                  "Wellness Stay Booking",
+                category: finalSaveObj?.stayType
+                  ? `Wellness Stay (${finalSaveObj.stayType})`
+                  : "Wellness Stay",
+                roomName:
+                  selectedService?.roomName || selectedService?.name || "",
+                patientName:
+                  finalSaveObj?.guestFullName || patientFid?.label || "",
+                mobile: finalSaveObj?.mobile || "",
+                email: finalSaveObj?.emailId || "",
+                bookingDate: finalSaveObj?.checkInDate || "",
+                checkInDate: finalSaveObj?.checkInDate || "",
+                checkOutDate: finalSaveObj?.CheckoutDate || "",
+                checkInTime: finalSaveObj?.checkInTime || "",
+                checkOutTime: finalSaveObj?.checkOutTime || "",
+                guests: finalSaveObj?.noOfPersons || 1,
+                children: finalSaveObj?.noOfChildren || 0,
+                city: finalSaveObj?.city || "",
+              },
+            },
           );
         } else {
           setIsLoading(false);
@@ -718,18 +747,19 @@ function StayBookingModal({
   };
 
   const handleGetPatientData = () => {
-    getPatientDataByMobileNo(user?.mobileNo, user.userId, "IPD", 5)
+    if (!user?.userId && !user?.mobileNo) return;
+    getPatientDataByMobileNo(user?.mobileNo, user?.userId, "IPD", 5)
       .then((res) => {
         const dataArray = res?.data?.data;
         if (Array.isArray(dataArray) && dataArray.length > 0) {
           const filterData = dataArray.find(
-            (item) => item.patientId === user?.userId,
+            (item) => String(item.userId ?? item.patientId) === String(user?.userId),
           );
           setPatientOptions(
             dataArray.map((d) => ({
               ...d,
-              id: d.userId,
-              value: d.userId,
+              id: d.userId ?? d.patientId,
+              value: d.userId ?? d.patientId,
               label: `${d.firstName} ${d.lastName}`,
             })),
           );
@@ -775,7 +805,7 @@ function StayBookingModal({
 
     getAgeDetails()
       .then((res) => {
-        setAgeDetailsConfig(res.data.data);
+        setAgeDetailsConfig(Array.isArray(res?.data?.data) ? res.data.data : []);
       })
       .catch((err) => setAgeDetailsConfig([]));
   }, [patientFid, selectedService]);

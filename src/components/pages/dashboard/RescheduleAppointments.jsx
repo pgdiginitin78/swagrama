@@ -147,12 +147,12 @@ export default function RescheduleAppointments({
 
     getDoctorListByLocationDepartment(clinicId, bookingData?.department)
       .then((res) => {
-        const data = res?.data?.data || [];
+        const data = Array.isArray(res?.data?.data) ? res.data.data : [];
         const formatted = data.map((doc) => ({
           ...doc,
           id: doc.userId,
           value: doc.userId,
-          label: `${doc.firstName} ${doc.lName}`,
+          label: `${doc.firstName || ""} ${doc.lName || ""}`.trim(),
         }));
         setDoctorOptions(formatted);
 
@@ -197,7 +197,7 @@ export default function RescheduleAppointments({
 
       getDoctorAvailableSlots(doctorValue.userId, formattedDate, clinicId)
         .then((res) => {
-          const data = res?.data?.data || [];
+          const data = Array.isArray(res?.data?.data) ? res.data.data : [];
           setDoctorSlots(data);
 
           let foundMatch = false;

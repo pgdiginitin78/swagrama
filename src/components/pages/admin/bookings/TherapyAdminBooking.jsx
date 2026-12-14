@@ -1,3 +1,4 @@
+import { format, isValid } from "date-fns";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { Box, Modal } from "@mui/material";
 import {
@@ -11,14 +12,13 @@ import {
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import * as yup from "yup";
-import { useAuth } from "../../../../context/AuthContext";
 import {
   getDoctorsByClinicId,
-  getPatientDataByMobileNo,
 } from "../../../../services/bookAppointment/BookAppointmentServices";
 import {
   GetDetoxTherapyByServiceCategory,
   GetTherapyNameByServiceCategory,
+  TherapySlots,
 } from "../../../../services/healingServices/detoxTherapyServices/DetoxTherapyServices";
 import { getRoomList } from "../../../../services/healingServices/wellnessStay/WellnessStayServices";
 import CancelButtonModal from "../../../common/button/CancelButtonModal";
@@ -26,9 +26,11 @@ import CommonButton from "../../../common/button/CommonButton";
 import { useLoader } from "../../../common/commonLoader/LoaderContext";
 import DatePickerField from "../../../common/formFields/DatePickerField";
 import DropdownField from "../../../common/formFields/DropdownField";
+import SearchDropdown from "../../../common/formFields/SearchDropdown";
 import InputArea from "../../../common/formFields/InputArea";
 import InputField from "../../../common/formFields/InputField";
 import AddPatientModal from "../../opdBooking/AddPatientModal";
+import { useAdminKeywordSearch } from "../hooks/useAdminKeywordSearch";
 
 const modalStyle = {
   position: "absolute",
@@ -46,10 +48,17 @@ const modalStyle = {
   overflow: "hidden",
 };
 
-const timeSlots = ["09:00 AM", "10:30 AM", "01:00 PM", "03:30 PM"];
+const formatSlotDisplay = (timeStr) => {
+  if (!timeStr) return "";
+  const [hStr, mStr = "00"] = String(timeStr).split(":");
+  const hourNum = parseInt(hStr, 10);
+  if (Number.isNaN(hourNum)) return String(timeStr);
+  const suffix = hourNum >= 12 ? "PM" : "AM";
+  const displayHour = hourNum % 12 || 12;
+  return `${String(displayHour).padStart(2, "0")}:${mStr} ${suffix}`;
+};
 
 const validationSchema = yup.object().shape({
-  patient: yup.object().nullable().required("Required"),
   bookingCategory: yup.string().required("Required"),
   daycareFacility: yup.object().nullable().required("Required"),
   therapyType: yup.string().required("Required"),
@@ -68,15 +77,27 @@ const validationSchema = yup.object().shape({
 });
 
 export default function TherapyAdminBooking({ open, handleClose }) {
-  const [patientOptions, setPatientOptions] = useState([]);
   const [serviceCategories, setServiceCategories] = useState([]);
   const [services, setServices] = useState([]);
   const [doctorOptions, setDoctorOptions] = useState([]);
   const [roomList, setRoomList] = useState([]);
+  const [availableSlots, setAvailableSlots] = useState([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const [openAddPatient, setOpenAddPatient] = useState(false);
 
-  const { user } = useAuth();
   const { setIsLoading } = useLoader();
+
+  const {
+    searchOptions: patientOptions,
+    searching: searchingPatients,
+    noOptionsMessage: patientNoOptionsMessage,
+    handleSearchInputChange: handlePatientInputChange,
+    clearSearchOptions: clearPatientOptions,
+  } = useAdminKeywordSearch({
+    scope: "all",
+    subjectPlural: "patients",
+    emptyHint: "Type patient name or mobile...",
+  });
 
   const {
     control,
@@ -93,76 +114,65 @@ export default function TherapyAdminBooking({ open, handleClose }) {
       selectServiceCategory: null,
       selectService: null,
       patient: null,
+      patientId: "",
+      timeSlot: "",
     },
   });
 
   const selectedCategory = watch("bookingCategory");
   const selectServiceCategory = watch("selectServiceCategory");
-  const selectedTherapy = watch("therapyType");
+  const selectService = watch("selectService");
+  const bookingDate = watch("bookingDate");
   const selectedSlot = watch("timeSlot");
   const selectedPatient = watch("patient");
 
-  const onSubmit = (data) => {
-    console.log(data);
+  const onSubmit = () => {
     handleClose();
   };
 
-  const handleGetPatientData = () => {
-    getPatientDataByMobileNo(null, null, "IPD", 5)
-      .then((res) => {
-        const data = res?.data?.data;
-        if (data?.length) {
-          setPatientOptions(
-            data.map((d) => ({
-              ...d,
-              id: d.patientId,
-              value: d.patientId,
-              label: `${d.firstName} ${d.lastName}`,
-            })),
-          );
-        }
-      })
-      .catch((err) => err);
-  };
-
   useEffect(() => {
-    handleGetPatientData();
+    if (!open) return;
 
     GetDetoxTherapyByServiceCategory(5)
       .then((res) => {
         const data = res?.data?.data;
         setIsLoading(false);
-        if (data?.length) {
-          setServiceCategories([
-            ...data.map((d) => ({
+        if (Array.isArray(data) && data.length > 0) {
+          setServiceCategories(
+            data.map((d) => ({
+              id: d?.serviceGroupId,
               value: d?.serviceGroupId,
               label: d?.serviceGroupName,
             })),
-          ]);
+          );
+        } else {
+          setServiceCategories([]);
         }
       })
-      .catch((err) => err);
+      .catch(() => setServiceCategories([]));
 
     getDoctorsByClinicId(5)
       .then((res) => {
         const data = res?.data?.data;
-        if (data?.length) {
+        if (Array.isArray(data) && data.length > 0) {
           setDoctorOptions(
             data.map((item) => ({
               ...item,
               id: item.userId,
               value: item.userId,
-              label: `${item.firstName} ${item.lName}`,
+              label: `${item.firstName || ""} ${item.lName || ""}`.trim(),
             })),
           );
+        } else {
+          setDoctorOptions([]);
         }
       })
-      .catch((error) => console.error(error));
+      .catch(() => setDoctorOptions([]));
 
     getRoomList()
       .then((res) => {
-        if (res?.status === 200) {
-          const data = res?.data?.data;
+        if (res?.status === 200 && Array.isArray(res?.data?.data)) {
+          const data = res.data.data;
           setRoomList(
             data.map((item) => ({
               ...item,
@@ -176,37 +186,105 @@ export default function TherapyAdminBooking({ open, handleClose }) {
         }
       })
       .catch(() => setRoomList([]));
-  }, []);
+  }, [open, setIsLoading]);
 
   useEffect(() => {
+    if (!open) return;
     GetTherapyNameByServiceCategory(
       5,
       selectServiceCategory !== null ? selectServiceCategory?.value : 0,
       1,
-      10,
+      100,
     )
       .then((res) => {
         const responseData = res?.data?.data;
-        if (responseData?.data?.length > 0) {
-          setServices([
-            ...responseData.data.map((d) => ({
+        const list = Array.isArray(responseData?.data)
+          ? responseData.data
+          : Array.isArray(responseData)
+            ? responseData
+            : [];
+        if (list.length > 0) {
+          setServices(
+            list.map((d) => ({
+              id: d?.serviceId,
               value: d?.serviceId,
               label: d?.serviceName,
             })),
-          ]);
+          );
+        } else {
+          setServices([]);
         }
       })
-      .catch((err) => console.error(err))
+      .catch(() => setServices([]))
       .finally(() => setIsLoading(false));
-  }, [selectServiceCategory]);
+  }, [open, selectServiceCategory, setIsLoading]);
 
   useEffect(() => {
-    if (selectedPatient !== null) {
-      setValue("patientId", selectedPatient?.userId);
+    const serviceId = selectService?.value;
+    const parsedDate = bookingDate ? new Date(bookingDate) : null;
+    if (!open || !serviceId || !parsedDate || !isValid(parsedDate)) {
+      setAvailableSlots([]);
+      setLoadingSlots(false);
+      return;
     }
-  }, [selectedPatient]);
 
-  console.log("selectedPatient", selectedPatient);
+    let cancelled = false;
+    setLoadingSlots(true);
+    TherapySlots(serviceId, format(parsedDate, "yyyy-MM-dd"))
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res?.data?.data) ? res.data.data : [];
+        const uniqueMap = new Map();
+        rows.forEach((row) => {
+          const start = String(row?.startTime ?? "").trim();
+          const end = String(row?.endTime ?? "").trim();
+          if (!start) return;
+          const key = `${start}|${end}`;
+          if (!uniqueMap.has(key)) {
+            const label = end
+              ? `${formatSlotDisplay(start)} - ${formatSlotDisplay(end)}`
+              : formatSlotDisplay(start);
+            uniqueMap.set(key, {
+              key,
+              startTime: start,
+              endTime: end,
+              label,
+            });
+          }
+        });
+        const sorted = Array.from(uniqueMap.values()).sort((a, b) =>
+          a.startTime.localeCompare(b.startTime),
+        );
+        setAvailableSlots(sorted);
+        if (selectedSlot && !sorted.some((s) => s.label === selectedSlot)) {
+          setValue("timeSlot", "");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAvailableSlots([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSlots(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectService, bookingDate, selectedSlot, setValue]);
+
+  useEffect(() => {
+    if (selectedPatient !== null && selectedPatient !== undefined) {
+      setValue(
+        "patientId",
+        selectedPatient?.patientId ??
+          selectedPatient?.id ??
+          selectedPatient?.userId ??
+          "",
+      );
+    } else {
+      setValue("patientId", "");
+    }
+  }, [selectedPatient, setValue]);
 
   return (
     <>
@@ -225,8 +303,11 @@ export default function TherapyAdminBooking({ open, handleClose }) {
               <CancelButtonModal onClick={handleClose} />
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
-              <form className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 no-scrollbar">
+              <form
+                onSubmit={handleSubmit(onSubmit)}
+                className="grid grid-cols-1 lg:grid-cols-3 gap-4"
+              >
                 <div className="lg:col-span-2 space-y-4">
                   <div className="bg-white p-5 rounded-[9px] border shadow-sm">
                     <div className="flex items-center justify-between gap-2 mb-4">
@@ -245,14 +326,16 @@ export default function TherapyAdminBooking({ open, handleClose }) {
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="">
-                        <DropdownField
+                        <SearchDropdown
                           control={control}
                           name="patient"
                           placeholder="Search by Name or Number..."
                           searchIcon={true}
                           error={errors.patient}
                           dataArray={patientOptions}
-                          isSearchable={true}
+                          handleInputChange={handlePatientInputChange}
+                          isLoading={searchingPatients}
+                          noOptionsMessage={patientNoOptionsMessage}
                           isClearable={true}
                         />
                       </div>
@@ -286,7 +369,7 @@ export default function TherapyAdminBooking({ open, handleClose }) {
                           <button
                             type="button"
                             onClick={() => setValue("bookingCategory", "Both")}
-                            className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all duration-300 ${selectedCategory === "IPD" ? "bg-green-200 text-[#003d32] shadow-sm scale-[1.01]" : "text-slate-500 hover:text-slate-700"}`}
+                            className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all duration-300 ${selectedCategory === "Both" ? "bg-green-200 text-[#003d32] shadow-sm scale-[1.01]" : "text-slate-500 hover:text-slate-700"}`}
                           >
                             Both
                           </button>
@@ -360,6 +443,7 @@ export default function TherapyAdminBooking({ open, handleClose }) {
                             placeholder="Select Therapist"
                             error={errors.therapist}
                             dataArray={doctorOptions}
+                            isSearchable={true}
                             isClearable={true}
                           />
                         </div>
@@ -373,6 +457,7 @@ export default function TherapyAdminBooking({ open, handleClose }) {
                             placeholder="Select Room"
                             error={errors.room}
                             dataArray={roomList}
+                            isSearchable={true}
                             isClearable={true}
                           />
                         </div>
@@ -427,22 +512,34 @@ export default function TherapyAdminBooking({ open, handleClose }) {
                         <label className="text-[10px] font-black text-emerald-100/40 uppercase tracking-wider">
                           Available Slots
                         </label>
-                        <div className="grid grid-cols-2 gap-3">
-                          {timeSlots.map((slot) => (
-                            <button
-                              key={slot}
-                              type="button"
-                              onClick={() => setValue("timeSlot", slot)}
-                              className={`py-2 px-2 rounded-xl text-[11px] font-bold transition-all border ${
-                                selectedSlot === slot
-                                  ? "bg-white text-[#003d32] border-white shadow-md scale-[1.02]"
-                                  : "bg-[#004d40] text-emerald-50/60 border-emerald-500/10 hover:border-emerald-500/30 hover:text-white"
-                              }`}
-                            >
-                              {slot}
-                            </button>
-                          ))}
-                        </div>
+                        {loadingSlots ? (
+                          <div className="py-4 text-center text-[11px] font-semibold text-emerald-100/70">
+                            Loading available slots...
+                          </div>
+                        ) : availableSlots.length > 0 ? (
+                          <div className="grid grid-cols-2 gap-2.5 max-h-[200px] overflow-y-auto no-scrollbar">
+                            {availableSlots.map((slot) => (
+                              <button
+                                key={slot.key}
+                                type="button"
+                                onClick={() => setValue("timeSlot", slot.label)}
+                                className={`py-2 px-2 rounded-xl text-[10.5px] font-bold transition-all border ${
+                                  selectedSlot === slot.label
+                                    ? "bg-white text-[#003d32] border-white shadow-md scale-[1.02]"
+                                    : "bg-[#004d40] text-emerald-50/75 border-emerald-500/15 hover:border-emerald-500/35 hover:text-white"
+                                }`}
+                              >
+                                {slot.label}
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="py-4 px-3 rounded-xl bg-[#004d40]/50 border border-emerald-500/15 text-center text-[11px] font-medium text-emerald-100/70">
+                            {selectService?.value
+                              ? "No slots available for selected therapy and date"
+                              : "Select a therapy service to load slots"}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -485,7 +582,7 @@ export default function TherapyAdminBooking({ open, handleClose }) {
           open={openAddPatient}
           handleClose={() => {
             setOpenAddPatient(false);
-            handleGetPatientData();
+            clearPatientOptions();
           }}
         />
       )}

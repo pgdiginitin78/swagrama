@@ -131,13 +131,14 @@ const VisitorsFormModal = ({ open, handleClose, serviceDetails, origin }) => {
   const total = subtotal + gst;
 
   const handleGetPatientData = () => {
-    getPatientDataByMobileNo(user?.mobileNo, user.userId, "OPD", 5)
+    if (!user?.userId && !user?.mobileNo) return;
+    getPatientDataByMobileNo(user?.mobileNo, user?.userId, "OPD", 5)
       .then((res) => {
-        const data = res?.data?.data || [];
+        const data = Array.isArray(res?.data?.data) ? res.data.data : [];
         const filterData = data.find(
           (item) => String(item.userId) === String(user?.userId),
         );
-        if (data?.length) {
+        if (data.length > 0) {
           setPatientOptions(
             data.map((d) => ({
               ...d,
@@ -316,6 +317,31 @@ const VisitorsFormModal = ({ open, handleClose, serviceDetails, origin }) => {
               errorAlert(msg);
               setOpenConfirmation(false);
               setIsPaymentPending(false);
+            },
+            {
+              paymentFor: origin,
+              bookingId: bookingId,
+              amount: formData.amount,
+              successMessage: bookingData.message,
+              bookingSummary: {
+                title:
+                  formData?.activityName ||
+                  serviceDetails?.serviceName ||
+                  "Community Activity Booking",
+                category: origin || "Community Activity",
+                patientName: formData?.fullName || "",
+                mobile: formData?.mobile || "",
+                email: formData?.email || "",
+                bookingDate: formData?.visitDate || "",
+                checkInTime: formData?.checkin || "",
+                checkOutTime: formData?.checkOut || "",
+                bookingTime:
+                  formData?.checkin && formData?.checkOut
+                    ? `${formData.checkin} - ${formData.checkOut}`
+                    : formData?.checkin || formData?.checkOut || "",
+                guests: formData?.no_of_person || 1,
+                city: formData?.city || "",
+              },
             },
           );
         } else {

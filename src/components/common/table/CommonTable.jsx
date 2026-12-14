@@ -29,7 +29,8 @@ const getComparator = (order, orderBy) => {
 };
 
 const tableSort = (array, comparator) => {
-  const stabilizedThis = array.map((el, index) => [el, index]);
+  const safeArray = Array.isArray(array) ? array : [];
+  const stabilizedThis = safeArray.map((el, index) => [el, index]);
   stabilizedThis.sort((a, b) => {
     const order = comparator(a[0], b[0]);
     if (order !== 0) {
@@ -80,7 +81,11 @@ function CommonTableNew(props) {
     });
   };
 
-  const allHeaders = Object.keys(dataResult[0]);
+  const safeDataResult = Array.isArray(dataResult) ? dataResult : [];
+  const allHeaders =
+    safeDataResult.length > 0 && safeDataResult[0] && typeof safeDataResult[0] === "object"
+      ? Object.keys(safeDataResult[0])
+      : [];
   const headers = removeHeaders
     ? removeHeader(allHeaders, removeHeaders && removeHeaders)
     : allHeaders;
@@ -88,11 +93,11 @@ function CommonTableNew(props) {
   //////
 
   const handleSelectAll = () => {
-    const allChecked = dataResult.every((row) => row.isChecked);
+    const allChecked = safeDataResult.every((row) => row.isChecked);
     console.log(allChecked);
 
     // Toggle isChecked for all rows
-    const updatedDataResult = dataResult.map((row) => ({
+    const updatedDataResult = safeDataResult.map((row) => ({
       ...row,
       isChecked: !allChecked,
     }));
@@ -101,7 +106,7 @@ function CommonTableNew(props) {
   };
 
   const handleRowSelect = (index) => {
-    const updatedDataResult = [...dataResult];
+    const updatedDataResult = [...safeDataResult];
     updatedDataResult[index] = {
       ...updatedDataResult[index],
       isChecked: !updatedDataResult[index].isChecked,

@@ -300,11 +300,11 @@ export default function BookTherapySession({ open, onClose, item }) {
   }, [sessionsCount, daysCount, frequency, isCustomFrequency]);
 
   const handleGetPatientData = () => {
-    if (user !== null) {
-      getPatientDataByMobileNo(user?.mobileNo, user.userId, "IPD", 5)
+    if (user !== null && (user?.userId || user?.mobileNo)) {
+      getPatientDataByMobileNo(user?.mobileNo, user?.userId, "IPD", 5)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             const formatted = data.map((d) => {
               const uniqueId =
                 d.patientId ??
@@ -1287,6 +1287,37 @@ export default function BookTherapySession({ open, onClose, item }) {
               errorAlert(msg);
               setOpenConfirmationModal(false);
               setIsPaymentPending(false);
+            },
+            {
+              paymentFor: "TherapyBooking",
+              bookingId: bookingId?.therapyBookingId || bookingId,
+              amount: total,
+              successMessage: bookingData.message,
+              bookingSummary: {
+                title: item?.serviceName || "Detox Therapy",
+                category: "Detox Therapy",
+                patientName:
+                  selectedGuest?.label?.replace(/\s*\([^)]*\)$/, "") ||
+                  `${selectedGuest?.firstName || ""} ${selectedGuest?.lastName || ""}`.trim(),
+                roomName: confirmModalData?.roomStr || "",
+                preferredTherapist:
+                  genderPreference && genderPreference !== "No Preference"
+                    ? genderPreference
+                    : "",
+                bookingDate: finalSaveObj?.fromDate || "",
+                fromDate: finalSaveObj?.fromDate || "",
+                toDate: finalSaveObj?.toDate || "",
+                slots: Array.isArray(finalSaveObj?.slots)
+                  ? finalSaveObj.slots.map((s) => ({
+                      date: s.SlotDate || "",
+                      startTime: s.slotStart || "",
+                      endTime: s.slotEnd || "",
+                    }))
+                  : [],
+                numberOfSessions: finalSaveObj?.NumberOfSessions || sessionsCount,
+                frequency: finalSaveObj?.RoomFrequency || "",
+                duration: item?.duration || "",
+              },
             },
           );
         } else {

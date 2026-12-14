@@ -15,8 +15,9 @@ import {
 
 const groupBookingsByPerson = (list = [], sectionType = "") => {
   const groupsMap = new Map();
+  const safeList = Array.isArray(list) ? list : [];
 
-  list.forEach((item) => {
+  safeList.forEach((item) => {
     const rawName = item.userName || item.name || item.patientName || "User";
     const key = (
       item.userId ||
@@ -70,9 +71,10 @@ const GenericSection = ({
   const [viewMode, setViewMode] = useState("grid");
 
   const filteredData = useMemo(() => {
+    const safeData = Array.isArray(data) ? data : [];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return data;
-    return data.filter((item) => {
+    if (!q) return safeData;
+    return safeData.filter((item) => {
       const searchable = [
         item.userName,
         item.patientName,

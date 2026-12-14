@@ -169,7 +169,7 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
     getLocationList()
       .then((res) => {
         const data = res?.data?.data;
-        if (data?.length) {
+        if (Array.isArray(data) && data.length > 0) {
           const formatted = data.map((item) => ({
             ...item,
             id: item.fid,
@@ -180,7 +180,9 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
           const filterLocation = formatted.filter(
             (item) => item.label === "Lavale",
           );
-          setValue("location", filterLocation[0]);
+          setValue("location", filterLocation[0] || null);
+        } else {
+          setLocationListOptions([]);
         }
       })
       .catch((error) => console.error(error));
@@ -192,7 +194,7 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
       getClinicList(locationValue?.id)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             setClinicOptions(
               data.map((item) => ({
                 ...item,
@@ -201,18 +203,20 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
                 label: item.clinicName,
               })),
             );
+          } else {
+            setClinicOptions([]);
           }
         })
-        .catch((err) => console.log(err.message));
+        .catch((err) => console.log(err?.message));
     }
   }, [locationValue]);
 
   useEffect(() => {
-    if (clinicsOptions?.length > 0) {
+    if (Array.isArray(clinicsOptions) && clinicsOptions.length > 0) {
       const filterClinic = clinicsOptions.filter(
         (item) => item.label === "Swagram Community",
       );
-      setValue("clinicFid", filterClinic[0]);
+      setValue("clinicFid", filterClinic[0] || null);
     }
   }, [clinicsOptions, setValue]);
 
@@ -221,15 +225,17 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
       getPatientDataByMobileNo(user?.mobileNo, user?.userId, "IPD", 5)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             setPatientOptions(
               data.map((item) => ({
                 ...item,
-                id: item.patientId,
-                value: item.patientId,
-                label: `${item.firstName} ${item.lastName}`,
+                id: item.userId ?? item.patientId,
+                value: item.userId ?? item.patientId,
+                label: `${item.firstName || ""} ${item.lastName || ""}`.trim(),
               })),
             );
+          } else {
+            setPatientOptions([]);
           }
         })
         .catch((error) => console.error(error));
@@ -246,15 +252,17 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
       getDoctorsByClinicId(clinicFidValue?.id)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             setDoctorOptions(
               data.map((item) => ({
                 ...item,
                 id: item.userId,
                 value: item.userId,
-                label: `${item.firstName} ${item.lName}`,
+                label: `${item.firstName || ""} ${item.lName || ""}`.trim(),
               })),
             );
+          } else {
+            setDoctorOptions([]);
           }
         })
         .catch((error) => console.error(error));
@@ -262,15 +270,17 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
       getServicesByClinicId(clinicFidValue?.id)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             const formatted = data.map((item) => ({
               ...item,
               id: item.serviceFid,
               value: item.serviceFid,
-              label: `${item.serviceName}`,
+              label: `${item.serviceName || ""}`,
               charges: item.charges || 0,
             }));
             setServicesOptions(formatted);
+          } else {
+            setServicesOptions([]);
           }
         })
         .catch((error) => console.error(error));
@@ -280,7 +290,7 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
   }, [clinicFidValue, user, setValue]);
 
   useEffect(() => {
-    if (patientOptions?.length > 0 && user?.userId) {
+    if (Array.isArray(patientOptions) && patientOptions.length > 0 && user?.userId) {
       const filterPatient = patientOptions.filter(
         (item) => item.id === user?.userId,
       );
@@ -289,10 +299,10 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
   }, [patientOptions, user, setValue]);
 
   useEffect(() => {
-    if (servicesOptions?.length > 0 && eventDetails?.serviceName) {
+    if (Array.isArray(servicesOptions) && servicesOptions.length > 0 && eventDetails?.serviceName) {
       const matchedService = servicesOptions.find(
         (item) =>
-          item.label.toLowerCase() === eventDetails.serviceName.toLowerCase(),
+          item?.label?.toLowerCase() === eventDetails.serviceName.toLowerCase(),
       );
       if (matchedService) {
         setValue("serviceFid", matchedService);
@@ -321,7 +331,7 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
       )
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             setDoctorSlots(data);
           } else {
             setDoctorSlots([]);
@@ -565,7 +575,7 @@ const DetoxBookingModal = ({ open, handleClose, eventDetails }) => {
                                   Loading slots...
                                 </p>
                               </div>
-                            ) : doctorSlots?.length > 0 ? (
+                            ) : Array.isArray(doctorSlots) && doctorSlots.length > 0 ? (
                               <motion.div
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}

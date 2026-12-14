@@ -138,7 +138,7 @@ const PersonBookingsModal = ({
 
         {/* Bookings List */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#f8f9f6] custom-scrollbar">
-          {items.map((booking, idx) => {
+          {(Array.isArray(items) ? items : []).map((booking, idx) => {
             const bookingId =
               booking.bookingId ||
               booking.appointmentId ||

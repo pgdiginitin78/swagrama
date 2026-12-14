@@ -1,43 +1,25 @@
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { useForm } from "react-hook-form";
-import { motion } from "framer-motion";
 import {
   CalendarRange,
   Download,
-  Filter,
   RefreshCw,
   RotateCcw,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  X,
 } from "lucide-react";
 import DatePickerField from "../../../common/formFields/DatePickerField";
 import DropdownField from "../../../common/formFields/DropdownField";
-import InputField from "../../../common/formFields/InputField";
-
-const DEFAULT_CATEGORIES = [
-  { id: "all", value: "all", label: "All Categories" },
-  { id: "opd", value: "opd", label: "OPD Clinic" },
-  { id: "therapy", value: "therapy", label: "Therapies" },
-  { id: "stay", value: "stay", label: "Wellness Stay" },
-  { id: "community", value: "community", label: "Community & Events" },
-];
-
-const DEFAULT_BOOKING_STATUSES = [
-  { id: "all", value: "all", label: "All Booking Status" },
-  { id: "confirmed", value: "Confirmed", label: "Confirmed" },
-  { id: "pending", value: "Pending", label: "Pending" },
-  { id: "completed", value: "Completed", label: "Completed" },
-  { id: "cancelled", value: "Cancelled", label: "Cancelled" },
-];
-
-const DEFAULT_PAYMENT_STATUSES = [
-  { id: "all", value: "all", label: "All Payment Status" },
-  { id: "success", value: "Success", label: "Success / Paid" },
-  { id: "pending", value: "Pending", label: "Pending" },
-  { id: "failed", value: "Failed", label: "Failed" },
-];
+import SearchDropdown from "../../../common/formFields/SearchDropdown";
+import CommonButton from "../../../common/button/CommonButton";
+import {
+  resolveSearchValue,
+  toSearchOption,
+  useAdminKeywordSearch,
+} from "../hooks/useAdminKeywordSearch";
 
 const PERIOD_ITEMS = [
   { id: "today", label: "Today" },
@@ -74,11 +56,24 @@ const AdminFilterBar = ({
   filterOptions = null,
   activeRange,
 }) => {
+  const {
+    searchOptions: patientOptions,
+    searching: searchingPatients,
+    typedSearchRef,
+    noOptionsMessage,
+    handleSearchInputChange,
+    cancelPendingSearch: cancelPendingPatientSearch,
+    clearSearchOptions: clearPatientOptions,
+  } = useAdminKeywordSearch({
+    scope: "dashboard",
+    subjectPlural: "patients",
+    emptyHint: "Type patient name or mobile...",
+  });
   const categoryOptions = useMemo(() => {
+    const out = [{ id: "all", value: "all", label: "All Categories" }];
+    const seen = new Set(["all"]);
     const dyn = filterOptions?.categories;
-    if (Array.isArray(dyn) && dyn.length > 0) {
-      const seen = new Set(["all"]);
-      const out = [{ id: "all", value: "all", label: "All Categories" }];
+    if (Array.isArray(dyn)) {
       dyn.forEach((c) => {
         const key = String(c?.key ?? c ?? "").trim();
         const label = String(c?.label ?? key).trim();
@@ -87,16 +82,15 @@ const AdminFilterBar = ({
           out.push({ id: key, value: key, label });
         }
       });
-      return out;
     }
-    return DEFAULT_CATEGORIES;
+    return out;
   }, [filterOptions]);
 
   const bookingStatusOptions = useMemo(() => {
+    const out = [{ id: "all", value: "all", label: "All Booking Status" }];
+    const seen = new Set(["all"]);
     const dyn = filterOptions?.bookingStatuses;
-    if (Array.isArray(dyn) && dyn.length > 0) {
-      const seen = new Set(["all"]);
-      const out = [{ id: "all", value: "all", label: "All Booking Status" }];
+    if (Array.isArray(dyn)) {
       dyn.forEach((st) => {
         const val = String(st ?? "").trim();
         if (val && !seen.has(val.toLowerCase())) {
@@ -104,16 +98,15 @@ const AdminFilterBar = ({
           out.push({ id: val.toLowerCase(), value: val, label: val });
         }
       });
-      return out;
     }
-    return DEFAULT_BOOKING_STATUSES;
+    return out;
   }, [filterOptions]);
 
   const paymentStatusOptions = useMemo(() => {
+    const out = [{ id: "all", value: "all", label: "All Payment Status" }];
+    const seen = new Set(["all"]);
     const dyn = filterOptions?.paymentStatuses;
-    if (Array.isArray(dyn) && dyn.length > 0) {
-      const seen = new Set(["all"]);
-      const out = [{ id: "all", value: "all", label: "All Payment Status" }];
+    if (Array.isArray(dyn)) {
       dyn.forEach((st) => {
         const val = String(st ?? "").trim();
         if (val && !seen.has(val.toLowerCase())) {
@@ -125,9 +118,8 @@ const AdminFilterBar = ({
           });
         }
       });
-      return out;
     }
-    return DEFAULT_PAYMENT_STATUSES;
+    return out;
   }, [filterOptions]);
 
   const sourceOptions = useMemo(() => {
@@ -137,7 +129,7 @@ const AdminFilterBar = ({
         : availableSources;
     const seen = new Set(["all"]);
     const out = [{ id: "all", value: "all", label: "All Sources" }];
-    if (Array.isArray(dyn) && dyn.length > 0) {
+    if (Array.isArray(dyn)) {
       dyn.forEach((src) => {
         const val = String(src ?? "").trim();
         if (val && !seen.has(val.toLowerCase())) {
@@ -145,19 +137,14 @@ const AdminFilterBar = ({
           out.push({ id: val, value: val, label: val });
         }
       });
-      return out;
     }
-    return [
-      { id: "all", value: "all", label: "All Sources" },
-      { id: "Swagrama Web", value: "Swagrama Web", label: "Swagrama Web" },
-      { id: "App", value: "App", label: "App" },
-      { id: "Aayurmitra", value: "Aayurmitra", label: "Aayurmitra" },
-    ];
+    return out;
   }, [filterOptions, availableSources]);
 
   const doctorOptions = useMemo(() => {
     const base = [{ id: 0, value: 0, label: "All Doctors" }];
-    doctors.forEach((doc) => {
+    (Array.isArray(doctors) ? doctors : []).forEach((doc) => {
+      if (!doc) return;
       base.push({
         id: doc.doctorId,
         value: doc.doctorId,
@@ -176,7 +163,7 @@ const AdminFilterBar = ({
       paymentStatus: findOpt(paymentStatusOptions, filters.paymentStatus),
       bookingSource: findOpt(sourceOptions, filters.bookingSource),
       doctorId: findOpt(doctorOptions, filters.doctorId || 0),
-      search: filters.search || "",
+      search: toSearchOption(filters.search),
     },
   });
 
@@ -184,7 +171,6 @@ const AdminFilterBar = ({
   latestFiltersRef.current = filters;
   const emittedRef = useRef(filters);
   const isSyncingRef = useRef(false);
-  const debounceTimerRef = useRef(null);
 
   const buildNextFiltersFromValues = useCallback((vals) => {
     const base = latestFiltersRef.current;
@@ -192,6 +178,11 @@ const AdminFilterBar = ({
     const nextTo = vals.toDate || null;
     const fromChanged = dateKeyOf(nextFrom) !== dateKeyOf(base.fromDate);
     const toChanged = dateKeyOf(nextTo) !== dateKeyOf(base.toDate);
+    const resolvedSearch = resolveSearchValue(
+      vals.search,
+      typedSearchRef.current,
+    );
+
     return {
       ...base,
       period: fromChanged || toChanged ? "custom" : base.period,
@@ -202,57 +193,89 @@ const AdminFilterBar = ({
       paymentStatus: vals.paymentStatus?.value ?? "all",
       bookingSource: vals.bookingSource?.value ?? "all",
       doctorId: Number(vals.doctorId?.value ?? 0),
-      search: vals.search ?? "",
+      search: resolvedSearch,
     };
-  }, []);
+  }, [typedSearchRef]);
+
+  const handleResetClick = useCallback(() => {
+    isSyncingRef.current = true;
+    try {
+      clearPatientOptions();
+      setValue("search", null);
+      setValue("fromDate", null);
+      setValue("toDate", null);
+      setValue("category", categoryOptions[0]);
+      setValue("bookingStatus", bookingStatusOptions[0]);
+      setValue("paymentStatus", paymentStatusOptions[0]);
+      setValue("bookingSource", sourceOptions[0]);
+      setValue("doctorId", doctorOptions[0]);
+    } finally {
+      isSyncingRef.current = false;
+    }
+    emittedRef.current = {
+      ...filters,
+      period: "monthly",
+      fromDate: null,
+      toDate: null,
+      category: "all",
+      bookingStatus: "all",
+      paymentStatus: "all",
+      bookingSource: "all",
+      doctorId: 0,
+      search: "",
+    };
+    onResetFilters();
+  }, [
+    bookingStatusOptions,
+    clearPatientOptions,
+    categoryOptions,
+    doctorOptions,
+    filters,
+    onResetFilters,
+    paymentStatusOptions,
+    setValue,
+    sourceOptions,
+  ]);
 
   const flushFormFilters = useCallback(
     (vals) => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
+      const currentVals = vals ?? getValues();
+      const next = buildNextFiltersFromValues(currentVals);
+      const formSearchVal = String(
+        currentVals.search?.value ?? currentVals.search ?? "",
+      ).trim();
+      if (next.search && formSearchVal !== next.search) {
+        isSyncingRef.current = true;
+        try {
+          setValue("search", toSearchOption(next.search));
+        } finally {
+          isSyncingRef.current = false;
+        }
       }
-      const next = buildNextFiltersFromValues(vals ?? getValues());
+      typedSearchRef.current = "";
+      cancelPendingPatientSearch();
       emittedRef.current = next;
       onApplyFilters(next);
     },
-    [buildNextFiltersFromValues, getValues, onApplyFilters]
+    [
+      buildNextFiltersFromValues,
+      cancelPendingPatientSearch,
+      getValues,
+      onApplyFilters,
+      setValue,
+      typedSearchRef,
+    ],
   );
 
   useEffect(() => {
     const subscription = watch((vals, { name }) => {
       if (isSyncingRef.current) return;
-      const base = latestFiltersRef.current;
-      const next = buildNextFiltersFromValues(vals);
-      const changed =
-        String(next.category) !== String(base.category) ||
-        String(next.bookingStatus) !== String(base.bookingStatus) ||
-        String(next.paymentStatus) !== String(base.paymentStatus) ||
-        String(next.bookingSource) !== String(base.bookingSource) ||
-        Number(next.doctorId) !== Number(base.doctorId || 0) ||
-        String(next.search || "") !== String(base.search || "") ||
-        dateKeyOf(next.fromDate) !== dateKeyOf(base.fromDate) ||
-        dateKeyOf(next.toDate) !== dateKeyOf(base.toDate);
-
-      if (!changed) return;
-
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
+      if (name === "search" && !vals.search) {
+        clearPatientOptions();
       }
-      const delayMs = name === "search" ? 320 : 120;
-      debounceTimerRef.current = setTimeout(() => {
-        debounceTimerRef.current = null;
-        emittedRef.current = next;
-        onApplyFilters(next);
-      }, delayMs);
     });
-    return () => {
-      subscription.unsubscribe();
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-    };
-  }, [watch, buildNextFiltersFromValues, onApplyFilters]);
+    return () => subscription.unsubscribe();
+  }, [watch, clearPatientOptions]);
 
   useEffect(() => {
     const prev = emittedRef.current;
@@ -261,8 +284,7 @@ const AdminFilterBar = ({
     const isExternalFrom =
       dateKeyOf(filters.fromDate) !== dateKeyOf(prev.fromDate);
     const isExternalTo = dateKeyOf(filters.toDate) !== dateKeyOf(prev.toDate);
-    const isExternalCat =
-      String(filters.category) !== String(prev.category);
+    const isExternalCat = String(filters.category) !== String(prev.category);
     const isExternalBStatus =
       String(filters.bookingStatus) !== String(prev.bookingStatus);
     const isExternalPStatus =
@@ -272,25 +294,11 @@ const AdminFilterBar = ({
     const isExternalDoctor =
       Number(filters.doctorId || 0) !== Number(prev.doctorId || 0);
 
-    const anyExternal =
-      isExternalSearch ||
-      isExternalFrom ||
-      isExternalTo ||
-      isExternalCat ||
-      isExternalBStatus ||
-      isExternalPStatus ||
-      isExternalSource ||
-      isExternalDoctor;
-
-    if (anyExternal && debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-
     isSyncingRef.current = true;
     try {
       if (isExternalSearch) {
-        setValue("search", filters.search || "");
+        clearPatientOptions();
+        setValue("search", toSearchOption(filters.search));
       }
       if (isExternalFrom) {
         setValue("fromDate", filters.fromDate || null);
@@ -300,10 +308,10 @@ const AdminFilterBar = ({
       }
 
       const syncSelect = (field, list, val, force) => {
+        if (!force) return;
         const matched = findOpt(list, val);
         const cur = getValues(field);
         if (
-          force ||
           String(cur?.value ?? "").toLowerCase() !==
             String(matched?.value ?? "").toLowerCase() ||
           cur?.label !== matched?.label
@@ -317,25 +325,25 @@ const AdminFilterBar = ({
         "bookingStatus",
         bookingStatusOptions,
         filters.bookingStatus,
-        isExternalBStatus
+        isExternalBStatus,
       );
       syncSelect(
         "paymentStatus",
         paymentStatusOptions,
         filters.paymentStatus,
-        isExternalPStatus
+        isExternalPStatus,
       );
       syncSelect(
         "bookingSource",
         sourceOptions,
         filters.bookingSource,
-        isExternalSource
+        isExternalSource,
       );
       syncSelect(
         "doctorId",
         doctorOptions,
         filters.doctorId || 0,
-        isExternalDoctor
+        isExternalDoctor,
       );
 
       emittedRef.current = filters;
@@ -349,111 +357,23 @@ const AdminFilterBar = ({
     paymentStatusOptions,
     sourceOptions,
     doctorOptions,
+    clearPatientOptions,
     setValue,
     getValues,
   ]);
 
-  const activeChips = useMemo(() => {
-    const chips = [];
-    if (filters.category && filters.category !== "all") {
-      chips.push({
-        key: "category",
-        label: `Category: ${findOpt(categoryOptions, filters.category)?.label}`,
-      });
-    }
-    if (filters.bookingStatus && filters.bookingStatus !== "all") {
-      chips.push({
-        key: "bookingStatus",
-        label: `Status: ${findOpt(bookingStatusOptions, filters.bookingStatus)?.label}`,
-      });
-    }
-    if (filters.paymentStatus && filters.paymentStatus !== "all") {
-      chips.push({
-        key: "paymentStatus",
-        label: `Payment: ${findOpt(paymentStatusOptions, filters.paymentStatus)?.label}`,
-      });
-    }
-    if (filters.bookingSource && filters.bookingSource !== "all") {
-      chips.push({
-        key: "bookingSource",
-        label: `Source: ${findOpt(sourceOptions, filters.bookingSource)?.label}`,
-      });
-    }
-    if (filters.doctorId && Number(filters.doctorId) > 0) {
-      chips.push({
-        key: "doctorId",
-        label: `Doctor: ${findOpt(doctorOptions, filters.doctorId)?.label}`,
-      });
-    }
-    if (filters.search && filters.search.trim()) {
-      chips.push({
-        key: "search",
-        label: `Search: "${filters.search.trim()}"`,
-      });
-    }
-    if (filters.period === "custom" && (filters.fromDate || filters.toDate)) {
-      chips.push({
-        key: "dates",
-        label: `Range: ${activeRange?.fromDate || "—"} to ${activeRange?.toDate || "—"}`,
-      });
-    }
-    return chips;
-  }, [
-    filters,
-    categoryOptions,
-    bookingStatusOptions,
-    paymentStatusOptions,
-    sourceOptions,
-    doctorOptions,
-    activeRange,
-  ]);
-
-  const clearSingleChip = (key) => {
-    if (key === "dates") {
-      onApplyFilters({
-        ...filters,
-        period: "monthly",
-        fromDate: null,
-        toDate: null,
-      });
-      return;
-    }
-    if (key === "doctorId") {
-      onApplyFilters({ ...filters, doctorId: 0 });
-      return;
-    }
-    if (key === "search") {
-      onApplyFilters({ ...filters, search: "" });
-      return;
-    }
-    onApplyFilters({ ...filters, [key]: "all" });
-  };
-
   return (
-    <motion.section
-      initial={{ opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-      className="bg-white border border-[#dce6d5] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4"
-    >
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="space-y-1">
+    <section className="bg-white border border-[#dce6d5] rounded-xl p-2.5 sm:p-3.5 shadow-sm space-y-2.5">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-end gap-2">
+        <div className="space-y-0.5">
           <div className="flex items-center gap-2 flex-wrap">
-          
             {activeRange?.fromDate && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#f6f9f3] border border-[#dce6d5] text-[11px] font-bold text-[#3a4a30]">
-                <CalendarRange className="w-3 h-3 text-[#4a7c2c]" />
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f6f9f3] border border-[#dce6d5] text-[10px] font-bold text-[#3a4a30]">
+                <CalendarRange className="w-2.5 h-2.5 text-[#4a7c2c]" />
                 {activeRange.fromDate} → {activeRange.toDate}
               </span>
             )}
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-[#0f1f0f] tracking-tight">
-            Admin
-          </h1>
-          <p className="text-xs text-gray-500 font-medium">
-            Monitor live clinic revenue, Recharts analytics, interactive
-            schedules, filters, and downloadable reports.
-          </p>
         </div>
       </div>
       <form
@@ -461,31 +381,21 @@ const AdminFilterBar = ({
           e.preventDefault();
           flushFormFilters();
         }}
-        className="pt-3.5 border-t border-[#edf3e8]"
+        className="pt-2.5 border-t border-[#edf3e8]"
       >
-        <div className="flex items-center gap-2 mb-3 text-[11px] font-black uppercase tracking-wider text-[#4a7c2c]">
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span>Smart Filters &amp; Search</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-5 items-center">
-          <div className="xl:col-span-2 flex items-center gap-2">
-            <div className="flex-1 min-w-0">
-              <InputField
-                control={control}
-                name="search"
-                label="Search patient, ID, therapy..."
-                dontCapitalize
-                shrink
-              />
-            </div>
-            <button
-              type="submit"
-              title="Apply search"
-              className="h-[38px] w-[38px] shrink-0 inline-flex items-center justify-center rounded-[6px] bg-gradient-to-b from-[#2f4d28] to-[#20351a] text-white hover:from-[#3d6332] hover:to-[#284221] border border-[#4a7c2c]/60 shadow-xs transition-all"
-            >
-              <Search className="w-4 h-4" />
-            </button>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 items-center">
+          <div className="xl:col-span-2 flex items-center">
+            <SearchDropdown
+              control={control}
+              name="search"
+              placeholder="Search patient name or mobile..."
+              searchIcon={true}
+              isClearable={true}
+              isLoading={searchingPatients}
+              noOptionsMessage={noOptionsMessage}
+              dataArray={patientOptions}
+              handleInputChange={handleSearchInputChange}
+            />
           </div>
 
           <div className="w-full">
@@ -554,40 +464,24 @@ const AdminFilterBar = ({
               isSearchable
             />
           </div>
-        </div>
-
-        <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-center">
-          {activeChips.length > 0 && (
-            <div className="sm:col-span-1 lg:col-span-3 flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 mr-1">
-                <Filter className="w-3 h-3" />
-                Active :
-              </span>
-              {activeChips.map((chip) => (
-                <button
-                  key={chip.key}
-                  type="button"
-                  onClick={() => clearSingleChip(chip.key)}
-                  className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] bg-[#f0fdf4] hover:bg-[#dcfce7] border border-[#bbf7d0] text-[11px] font-bold text-[#263d21] transition-colors"
-                >
-                  <span>{chip.label}</span>
-                  <X className="w-3 h-3 text-[#4a7c2c]" />
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="flex items-center">
+            <CommonButton
+              type="submit"
+              searchIcon={true}
+              className="h-[36px] bg-gradient-to-b from-[#2f4d28] to-[#20351a] text-white hover:from-[#3d6332] hover:to-[#284221] border border-[#4a7c2c]/60 shadow-xs transition-all"
+            />
+          </div>
         </div>
       </form>
       <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center p-1 bg-[#eff4eb] border border-[#d6e2cd] rounded-[6px]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex items-center p-0.5 bg-[#eff4eb] border border-[#d6e2cd] rounded-[5px]">
             {PERIOD_ITEMS.map((item) => {
               const isActive = filters.period === item.id;
               return (
-                <motion.button
+                <button
                   key={item.id}
                   type="button"
-                  whileTap={{ scale: 0.96 }}
                   onClick={() =>
                     onApplyFilters({
                       ...filters,
@@ -596,73 +490,51 @@ const AdminFilterBar = ({
                       toDate: item.id === "custom" ? filters.toDate : null,
                     })
                   }
-                  className={`relative h-8 px-3 rounded-[6px] text-xs font-bold transition-colors ${
+                  className={`relative h-7 px-2.5 rounded-[5px] text-[11px] font-bold transition-colors duration-150 active:scale-[0.97] ${
                     isActive
-                      ? "text-white"
+                      ? "bg-gradient-to-b from-[#2f4d28] to-[#20351a] text-white shadow-xs"
                       : "text-gray-600 hover:text-[#263d21]"
                   }`}
                 >
-                  {isActive && (
-                    <motion.span
-                      layoutId="adminPeriodSwitch"
-                      transition={{
-                        type: "spring",
-                        stiffness: 450,
-                        damping: 34,
-                      }}
-                      className="absolute inset-0 rounded-[6px] bg-gradient-to-b from-[#2f4d28] to-[#20351a] shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{item.label}</span>
-                </motion.button>
+                  {item.label}
+                </button>
               );
             })}
           </div>
-        <motion.button
-          type="button"
-          whileHover={{ y: -1 }}
-          whileTap={{ scale: 0.96 }}
-          onClick={onRefresh}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[6px] bg-[#f4f8f1] hover:bg-[#e6f0df] border border-[#cfe0c4] text-[#263d21] text-xs font-bold transition-colors disabled:opacity-60"
-        >
-          <RefreshCw
-            className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
-          />
-          <span className="hidden sm:inline">Refresh</span>
-        </motion.button>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[5px] bg-[#f4f8f1] hover:bg-[#e6f0df] border border-[#cfe0c4] text-[#263d21] text-[11px] font-bold transition-all duration-150 active:scale-[0.97] disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
 
-        <motion.button
-          type="button"
-          whileHover={{ y: -1 }}
-          whileTap={{ scale: 0.96 }}
-          onClick={onResetFilters}
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[6px] bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-xs font-bold transition-colors"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Reset</span>
-        </motion.button>
+          <button
+            type="button"
+            onClick={handleResetClick}
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[5px] bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-[11px] font-bold transition-all duration-150 active:scale-[0.97]"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span className="hidden sm:inline">Reset</span>
+          </button>
 
-        <motion.button
-          type="button"
-          whileHover={{ y: -1 }}
-          whileTap={{ scale: 0.96 }}
-          onClick={onExportReport}
-          disabled={exporting}
-          className="group inline-flex items-center gap-1.5 h-9 px-4 rounded-[6px] bg-gradient-to-b from-[#2f4d28] to-[#20351a] hover:from-[#3d6332] hover:to-[#284221] border border-[#4a7c2c]/60 text-white text-xs font-bold shadow-[0_2px_8px_rgba(38,61,33,0.22),inset_0_1px_0_rgba(255,255,255,0.14)] transition-all disabled:opacity-60"
-        >
-          <Download
-            className={`w-3.5 h-3.5 text-[#a3e635] ${exporting ? "animate-bounce" : ""}`}
-          />
-          <span>{exporting ? "Exporting..." : "Download CSV Report"}</span>
-        </motion.button>
+          <button
+            type="button"
+            onClick={onExportReport}
+            disabled={exporting}
+            className="group inline-flex items-center gap-1 h-8 px-3 rounded-[5px] bg-gradient-to-b from-[#2f4d28] to-[#20351a] hover:from-[#3d6332] hover:to-[#284221] border border-[#4a7c2c]/60 text-white text-[11px] font-bold shadow-[0_2px_8px_rgba(38,61,33,0.22),inset_0_1px_0_rgba(255,255,255,0.14)] transition-all duration-150 active:scale-[0.97] disabled:opacity-60"
+          >
+            <Download
+              className={`w-3 h-3 text-[#a3e635] ${exporting ? "animate-bounce" : ""}`}
+            />
+            <span>{exporting ? "Exporting..." : "Download CSV Report"}</span>
+          </button>
         </div>
-
       </div>
-
-
-    </motion.section>
+    </section>
   );
 };
 
-export default AdminFilterBar;
+export default React.memo(AdminFilterBar);

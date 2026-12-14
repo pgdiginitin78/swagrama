@@ -22,12 +22,18 @@ export default function TherapyMaster() {
       rowsPerPage,
     )
       .then((res) => {
+        const rows = Array.isArray(res?.data?.data?.data)
+          ? res.data.data.data
+          : [];
         if (forPagination) {
-          setTherapyList((prevData) => [...prevData, ...res.data.data.data]);
+          setTherapyList((prevData) => [
+            ...(Array.isArray(prevData) ? prevData : []),
+            ...rows,
+          ]);
         } else {
-          setTherapyList(res.data.data.data);
+          setTherapyList(rows);
         }
-        setCount(res.data.data.totalRecords);
+        setCount(res?.data?.data?.totalRecords ?? 0);
 
         setLoadingSpinner(false);
       })

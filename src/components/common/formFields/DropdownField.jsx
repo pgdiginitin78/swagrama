@@ -203,10 +203,10 @@ const DropdownField = ({
         state.selectProps.inputValue
           ? isSearchable
             ? -14
-            : -13
+            : -17
           : isSearchable
             ? 4
-            : "18%",
+            : "16%",
 
       paddingLeft:
         state.menuIsOpen ||
@@ -324,13 +324,14 @@ const DropdownField = ({
           name={name}
           defaultValue={defaultValue}
           render={({ field }) => {
+            const safeDataArray = Array.isArray(dataArray) ? dataArray : [];
             const findItem = (val) => {
               if (val === undefined || val === null || val === "") return null;
               if (typeof val === "object") {
                 const valId = getOptionVal(val);
                 if (!valId) return val;
                 return (
-                  dataArray?.find((item) => {
+                  safeDataArray.find((item) => {
                     if (item === val) return true;
                     const itemVal = getOptionVal(item);
                     return itemVal && itemVal === valId;
@@ -339,7 +340,7 @@ const DropdownField = ({
               }
               const strVal = String(val);
               return (
-                dataArray?.find((item) => {
+                safeDataArray.find((item) => {
                   const itemVal = getOptionVal(item);
                   return itemVal && itemVal === strVal;
                 }) ?? null
@@ -382,7 +383,7 @@ const DropdownField = ({
                 isMulti={isMulti}
                 closeMenuOnSelect={!isMulti}
                 maxMenuHeight={maxMenuHeight || 180}
-                options={dataArray}
+                options={safeDataArray}
                 isClearable={isClearable}
                 clearValue={true}
                 isSearchable={true}

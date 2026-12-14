@@ -114,6 +114,16 @@ export const GetAdminAnalyticsOverview = (payload) => {
   return AxiosInstance.post(`GetAdminAnalyticsOverview`, payload);
 };
 
+export const SearchAdminPatients = (clinicId = 5, keyword = "", scope = "") => {
+  const params = new URLSearchParams();
+  params.set("clinicId", clinicId);
+  params.set("keyword", keyword);
+  if (scope) {
+    params.set("scope", scope);
+  }
+  return AxiosInstance.get(`SearchAdminPatients?${params.toString()}`);
+};
+
 export const ExportAdminReport = (payload) => {
   return AxiosInstance.post(`ExportAdminReport`, payload, {
     responseType: "blob",

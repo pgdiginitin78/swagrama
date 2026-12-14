@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   CalendarCheck2,
   Hotel,
@@ -55,108 +55,95 @@ const BookingsDashboard = ({ initialTab, onTabConsumed, onTabChange }) => {
   };
 
   return (
-    <div className="min-h-full bg-[#f4f7f1] pb-10">
-      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 pt-4 space-y-5">
-        <motion.header
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0f1f0f] via-[#1c351b] to-[#263d21] text-white px-5 py-4 shadow-md"
-        >
-          <div className="pointer-events-none absolute -top-12 right-12 w-40 h-40 rounded-full bg-[#a3e635]/10 blur-3xl" />
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="w-11 h-11 rounded-[6px] bg-[#a3e635]/15 border border-[#a3e635]/30 flex items-center justify-center shrink-0">
-                <CalendarCheck2 className="w-5 h-5 text-[#a3e635]" />
+    <div className="min-h-full bg-[#f4f7f1] pb-6">
+      <div className="max-w-[1600px] mx-auto px-2.5 sm:px-3.5 lg:px-4 pt-2.5 sm:pt-3 space-y-3">
+        <header className="relative overflow-hidden rounded-xl bg-gradient-to-r from-[#0f1f0f] via-[#1c351b] to-[#263d21] text-white px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-sm">
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[5px] bg-[#a3e635]/15 border border-[#a3e635]/30 flex items-center justify-center shrink-0">
+                <CalendarCheck2 className="w-4 h-4 text-[#a3e635]" />
               </div>
               <div>
-                <h1 className="text-lg sm:text-xl font-black tracking-tight text-white">
+                <h1 className="text-base sm:text-lg font-black tracking-tight text-white leading-tight">
                   Booking Operations Console
                 </h1>
-                <p className="text-xs text-white/75 mt-0.5 font-medium">
+                <p className="text-[11px] text-white/75 mt-0.5 font-medium">
                   Manage appointments, therapy slots, stay arrivals, reschedules &amp; refunds across all departments
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleRefresh}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[6px] bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-white transition-colors"
+                className="inline-flex items-center gap-1 h-7 sm:h-8 px-2.5 rounded-[5px] bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold text-white transition-colors"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3 h-3" />
                 <span>Sync Active Tab</span>
               </button>
             </div>
           </div>
 
-          <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-2.5 mt-4 pt-3.5 border-t border-white/10">
-            {BOOKING_TABS.map((tab, idx) => {
+          <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2 mt-2.5 pt-2.5 border-t border-white/10">
+            {BOOKING_TABS.map((tab) => {
               const IconComp = tab.icon;
               const isActive = activeTab === tab.id;
               return (
-                <motion.button
+                <button
                   key={tab.id}
                   type="button"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.24, delay: 0.05 + idx * 0.05 }}
-                  whileTap={{ scale: 0.98 }}
                   onClick={() => handleSelectTab(tab.id)}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-[6px] text-left transition-colors border ${
+                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-[5px] text-left transition-all duration-150 active:scale-[0.98] border ${
                     isActive
                       ? "bg-[#a3e635] text-[#0f1f0f] border-[#a3e635] shadow-sm"
                       : "bg-white/5 hover:bg-white/15 text-white border-white/10"
                   }`}
                 >
                   <div
-                    className={`w-8 h-8 rounded-[6px] flex items-center justify-center shrink-0 ${
+                    className={`w-7 h-7 rounded-[5px] flex items-center justify-center shrink-0 ${
                       isActive
                         ? "bg-[#0f1f0f]/10 text-[#0f1f0f]"
                         : "bg-white/10 text-[#a3e635]"
                     }`}
                   >
-                    <IconComp className="w-4 h-4" />
+                    <IconComp className="w-3.5 h-3.5" />
                   </div>
                   <div className="min-w-0">
                     <p
-                      className={`text-xs font-black truncate ${
+                      className={`text-[11px] font-black truncate leading-tight ${
                         isActive ? "text-[#0f1f0f]" : "text-white"
                       }`}
                     >
                       {tab.label}
                     </p>
                     <p
-                      className={`text-[10px] truncate ${
+                      className={`text-[9.5px] truncate leading-tight ${
                         isActive ? "text-[#0f1f0f]/75 font-semibold" : "text-white/65"
                       }`}
                     >
                       {tab.sub}
                     </p>
                   </div>
-                </motion.button>
+                </button>
               );
             })}
           </div>
-        </motion.header>
+        </header>
 
         <main>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {renderActiveTab()}
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+          >
+            {renderActiveTab()}
+          </motion.div>
         </main>
       </div>
     </div>
   );
 };
 
-export default BookingsDashboard;
+export default React.memo(BookingsDashboard);

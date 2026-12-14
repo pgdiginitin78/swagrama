@@ -1,350 +1,148 @@
-import { CheckPaymentStatus } from "../../../services/bookAppointment/BookAppointmentServices";
-
 // ============================================================
-// Configuration
+// Same-Tab SabPaisa Payment Redirect & Pending Context Helpers
 // ============================================================
 
-const POLL_INTERVAL = 2500;
-const INITIAL_POLL_DELAY = 2000;
-const MAX_POLL_COUNT = 150;
-
-// These must be the origins serving your C# PaymentCallback HTML.
-// The CheckPaymentStatus API and callback page can share this origin.
-const ALLOWED_CALLBACK_ORIGINS = new Set([
-  "https://ayurmitra.in",
-  "https://www.ayurmitra.in",
-]);
-
-const SUCCESS_STATUSES = new Set(["success"]);
-
-const FAILURE_STATUSES = new Set([
-  "failed",
-  "failure",
-  "cancelled",
-  "canceled",
-  "rejected",
-  "declined",
-  "expired",
-]);
-
-const SUPPORTED_MESSAGE_TYPES = new Set([
-  "SABPAISA_PAYMENT_RESPONSE",
-  "PAYMENT_COMPLETE",
-  "PAYMENT_SUCCESS",
-]);
-
-// ============================================================
-// Helpers
-// ============================================================
-
-const getPaymentStatus = (data) => {
-  const candidates = [
-    data?.paymentStatus,
-    data?.data?.paymentStatus,
-    data?.result?.paymentStatus,
-    data?.transaction?.paymentStatus,
-    data?.status,
-    data?.data?.status,
-    data?.result?.status,
-  ];
-
-  const value = candidates.find(
-    (item) => typeof item === "string" && item.trim() !== "",
-  );
-
-  return value ? value.trim().toLowerCase() : "";
-};
-
-const closePaymentWindow = (paymentWindow) => {
-  if (!paymentWindow) return;
-
-  try {
-    if (!paymentWindow.closed) {
-      paymentWindow.close();
-    }
-  } catch (error) {
-    // Browsers may restrict window access or closing.
-    console.warn("Could not close payment window:", error);
-  }
-};
-
-const focusBookingWindow = () => {
-  try {
-    window.focus();
-  } catch (error) {
-    // Focusing another window can be restricted by the browser.
-  }
-};
+const STORAGE_PREFIX = "swagrama_pending_payment_";
+const LAST_TXN_KEY = "swagrama_last_payment_txn";
+const CONTEXT_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 const noop = () => {};
 
-// ============================================================
-// Payment status polling
-// ============================================================
+const getStorageKey = (clientTxnId) => `${STORAGE_PREFIX}${String(clientTxnId)}`;
 
-const startPaymentStatusPolling = (
-  paymentWindow,
-  clinicId,
-  clientTxnId,
-  onSuccess,
-  onFailure,
-) => {
-  let timeoutId = null;
-  let isStopped = false;
-  let isChecking = false;
-  let pollCount = 0;
-  let consecutiveErrors = 0;
-  let immediateCheckRequested = false;
-
-  const cleanup = () => {
-    if (isStopped) return;
-
-    isStopped = true;
-
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
-      timeoutId = null;
-    }
-
-    window.removeEventListener("focus", handleUserReturn);
-    window.removeEventListener("message", handleMessage);
-
-    document.removeEventListener("visibilitychange", handleVisibilityChange);
-  };
-
-  const finishSuccess = (data) => {
-    if (isStopped) return;
-
-    cleanup();
-    closePaymentWindow(paymentWindow);
-    focusBookingWindow();
-
-    try {
-      onSuccess?.(data);
-    } catch (error) {
-      console.error("Payment success callback failed:", error);
-    }
-  };
-
-  const finishFailure = (data) => {
-    if (isStopped) return;
-
-    cleanup();
-    closePaymentWindow(paymentWindow);
-    focusBookingWindow();
-
-    try {
-      onFailure?.(data);
-    } catch (error) {
-      console.error("Payment failure callback failed:", error);
-    }
-  };
-
-  const scheduleCheck = (delay) => {
-    if (isStopped) return;
-
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
-    }
-
-    timeoutId = setTimeout(() => {
-      timeoutId = null;
-      void checkStatus();
-    }, delay);
-  };
-
-  const checkStatus = async () => {
-    if (isStopped) return;
-
-    // Avoid overlapping API requests.
-    if (isChecking) {
-      immediateCheckRequested = true;
-      return;
-    }
-
-    if (pollCount >= MAX_POLL_COUNT) {
-      finishFailure({
-        paymentStatus: "Timeout",
-        message:
-          "Payment verification timed out. If money was deducted, " +
-          "check the booking status before attempting another payment.",
-      });
-
-      return;
-    }
-
-    isChecking = true;
-    pollCount++;
-
-    try {
-      const response = await CheckPaymentStatus(clinicId, clientTxnId);
-
-      if (isStopped) return;
-
-      // Axios response.data is normally the API response body.
-      const data = response?.data ?? response;
-      const paymentStatus = getPaymentStatus(data);
-
-      consecutiveErrors = 0;
-
-      console.log(
-        `[Payment Poll #${pollCount}] Payment status:`,
-        paymentStatus || "Pending / Unknown",
-      );
-
-      // Success is accepted only when the backend confirms it.
-      if (SUCCESS_STATUSES.has(paymentStatus)) {
-        finishSuccess(data);
-        return;
-      }
-
-      // Explicit terminal failure from the status API.
-      if (FAILURE_STATUSES.has(paymentStatus)) {
-        const failureData =
-          data && typeof data === "object"
-            ? {
-                ...data,
-                paymentStatus: data.paymentStatus ?? paymentStatus,
-              }
-            : {
-                paymentStatus,
-                response: data,
-              };
-
-        finishFailure(failureData);
-        return;
-      }
-
-      // Pending or unknown response:
-      // keep polling until a final status or timeout.
-    } catch (error) {
-      if (isStopped) return;
-
-      consecutiveErrors++;
-
-      console.warn(
-        `[Payment Poll #${pollCount}] API request failed. ` +
-          `Consecutive errors: ${consecutiveErrors}`,
-        error,
-      );
-
-      // Retry transient errors rather than prematurely failing.
-      // MAX_POLL_COUNT still limits the overall polling duration.
-    } finally {
-      isChecking = false;
-
-      if (!isStopped) {
-        const nextDelay = immediateCheckRequested ? 0 : POLL_INTERVAL;
-
-        immediateCheckRequested = false;
-        scheduleCheck(nextDelay);
-      }
-    }
-  };
-
-  // ==========================================================
-  // Trigger an immediate status check
-  // ==========================================================
-
-  const requestImmediateCheck = () => {
-    if (isStopped) return;
-
-    if (isChecking) {
-      immediateCheckRequested = true;
-      return;
-    }
-
-    scheduleCheck(0);
-  };
-
-  const handleUserReturn = () => {
-    if (isStopped) return;
-
-    console.log("Booking page is active. Checking payment status...");
-
-    requestImmediateCheck();
-  };
-
-  const handleVisibilityChange = () => {
-    if (document.visibilityState === "visible") {
-      handleUserReturn();
-    }
-  };
-
-  // ==========================================================
-  // Payment callback message listener
-  // ==========================================================
-
-  const handleMessage = (event) => {
-    if (isStopped) return;
-
-    // Verify the origin of the C# callback page.
-    if (!ALLOWED_CALLBACK_ORIGINS.has(event.origin)) {
-      return;
-    }
-
-    // If available, verify that the message came from our popup.
-    if (paymentWindow && event.source !== paymentWindow) {
-      return;
-    }
-
-    const payload = event.data;
-
-    if (!payload || typeof payload !== "object") {
-      return;
-    }
-
-    if (!SUPPORTED_MESSAGE_TYPES.has(payload.type)) {
-      return;
-    }
-
-    // Prevent messages for a different transaction from triggering
-    // this payment flow.
-    if (
-      payload.clientTxnId != null &&
-      String(payload.clientTxnId) !== String(clientTxnId)
-    ) {
-      return;
-    }
-
-    console.log(
-      "[Payment Callback] Result message received. " +
-        "Verifying the result through the backend.",
-    );
-
-    // Do not trust the popup message alone to declare success
-    // or failure. The status API remains authoritative.
-    requestImmediateCheck();
-  };
-
-  if (
-    clinicId == null ||
-    String(clinicId).trim() === "" ||
-    !clientTxnId ||
-    String(clientTxnId).trim() === ""
-  ) {
-    finishFailure({
-      paymentStatus: "InvalidRequest",
-      message: "Clinic ID or payment transaction ID is missing.",
-    });
-
-    return cleanup;
+const safeStorageSet = (storage, key, value) => {
+  try {
+    storage?.setItem(key, value);
+  } catch (error) {
+    console.warn("Payment storage write failed:", error);
   }
+};
 
-  window.addEventListener("focus", handleUserReturn);
+const safeStorageGet = (storage, key) => {
+  try {
+    return storage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+};
 
-  document.addEventListener("visibilitychange", handleVisibilityChange);
+const safeStorageRemove = (storage, key) => {
+  try {
+    storage?.removeItem(key);
+  } catch {
+    // Ignore storage removal errors
+  }
+};
 
-  window.addEventListener("message", handleMessage);
+export const pruneExpiredPaymentContexts = () => {
+  if (typeof window === "undefined") return;
 
-  // Perform the first check after a short delay.
-  scheduleCheck(INITIAL_POLL_DELAY);
+  const now = Date.now();
+  [window.localStorage, window.sessionStorage].forEach((storage) => {
+    try {
+      if (!storage) return;
+      const keysToRemove = [];
+      for (let i = 0; i < storage.length; i += 1) {
+        const key = storage.key(i);
+        if (!key || !key.startsWith(STORAGE_PREFIX)) continue;
+        try {
+          const parsed = JSON.parse(storage.getItem(key) || "null");
+          if (!parsed?.createdAt || now - parsed.createdAt > CONTEXT_TTL_MS) {
+            keysToRemove.push(key);
+          }
+        } catch {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((key) => storage.removeItem(key));
+    } catch {
+      // Ignore storage traversal errors
+    }
+  });
+};
 
-  return cleanup;
+export const savePendingPaymentContext = (clientTxnId, context) => {
+  if (typeof window === "undefined" || !clientTxnId) return;
+
+  pruneExpiredPaymentContexts();
+
+  const key = getStorageKey(clientTxnId);
+  const serialized = JSON.stringify({
+    ...context,
+    clientTxnId: String(clientTxnId),
+    createdAt: context?.createdAt || Date.now(),
+  });
+
+  safeStorageSet(window.localStorage, key, serialized);
+  safeStorageSet(window.sessionStorage, key, serialized);
+  safeStorageSet(window.localStorage, LAST_TXN_KEY, String(clientTxnId));
+  safeStorageSet(window.sessionStorage, LAST_TXN_KEY, String(clientTxnId));
+};
+
+export const getLastPendingPaymentTxnId = () => {
+  if (typeof window === "undefined") return "";
+  return (
+    safeStorageGet(window.sessionStorage, LAST_TXN_KEY) ||
+    safeStorageGet(window.localStorage, LAST_TXN_KEY) ||
+    ""
+  );
+};
+
+export const getPendingPaymentContext = (clientTxnId) => {
+  if (typeof window === "undefined") return null;
+
+  const txnId = clientTxnId || getLastPendingPaymentTxnId();
+  if (!txnId) return null;
+
+  const key = getStorageKey(txnId);
+  const raw =
+    safeStorageGet(window.sessionStorage, key) ||
+    safeStorageGet(window.localStorage, key);
+
+  if (!raw) return null;
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+export const updatePendingPaymentContext = (clientTxnId, patch) => {
+  if (typeof window === "undefined" || !clientTxnId) return null;
+
+  const existing = getPendingPaymentContext(clientTxnId) || {
+    clientTxnId: String(clientTxnId),
+    createdAt: Date.now(),
+  };
+
+  const merged = {
+    ...existing,
+    ...patch,
+    clientTxnId: String(clientTxnId),
+  };
+
+  savePendingPaymentContext(clientTxnId, merged);
+  return merged;
+};
+
+export const clearPendingPaymentContext = (clientTxnId) => {
+  if (typeof window === "undefined") return;
+
+  if (clientTxnId) {
+    const key = getStorageKey(clientTxnId);
+    safeStorageRemove(window.localStorage, key);
+    safeStorageRemove(window.sessionStorage, key);
+
+    if (getLastPendingPaymentTxnId() === String(clientTxnId)) {
+      safeStorageRemove(window.localStorage, LAST_TXN_KEY);
+      safeStorageRemove(window.sessionStorage, LAST_TXN_KEY);
+    }
+  }
 };
 
 // ============================================================
-// Start SabPaisa payment
+// Start SabPaisa payment in the SAME TAB (no popup / no COOP stuck tab)
 // ============================================================
 
 export const RedirectToSabPaisa = (
@@ -353,6 +151,7 @@ export const RedirectToSabPaisa = (
   clientTxnId,
   onSuccess,
   onFailure,
+  options = {},
 ) => {
   const paymentDetails =
     data?.data && typeof data.data === "object" ? data.data : data;
@@ -372,7 +171,7 @@ export const RedirectToSabPaisa = (
     onFailure?.({
       paymentStatus: "InvalidRequest",
       message:
-        "The clinic ID or transaction ID is missing. " + "Please try again.",
+        "The clinic ID or transaction ID is missing. Please try again.",
     });
 
     return noop;
@@ -387,7 +186,7 @@ export const RedirectToSabPaisa = (
     if (paymentUrl.protocol !== "https:") {
       throw new Error("The payment gateway must use HTTPS.");
     }
-  } catch (error) {
+  } catch {
     onFailure?.({
       paymentStatus: "InvalidRequest",
       message: "The payment gateway URL is invalid.",
@@ -413,37 +212,39 @@ export const RedirectToSabPaisa = (
     return noop;
   }
 
-  // Open the popup synchronously, ideally from the user's click event,
-  // to reduce the chance of the browser blocking it.
-  let paymentWindow = null;
+  const currentReturnPath =
+    typeof window !== "undefined"
+      ? `${window.location.pathname}${window.location.search}`
+      : "/";
+
+  // Persist booking metadata so /payment-status can verify and finalize cleanly after redirect
+  savePendingPaymentContext(targetTxnId, {
+    clientTxnId: String(targetTxnId),
+    clinicId: Number(targetClinicId),
+    paymentFor: options?.paymentFor || "",
+    bookingId: options?.bookingId ?? null,
+    amount: options?.amount ?? null,
+    successMessage: options?.successMessage || "",
+    returnPath: options?.returnPath || currentReturnPath,
+    bookingSummary: options?.bookingSummary || null,
+    opdBookingPayload: options?.opdBookingPayload || null,
+    opdUserId: options?.opdUserId ?? null,
+    opdRefundMeta: options?.opdRefundMeta || null,
+    opdCompleted: false,
+    createdAt: Date.now(),
+  });
 
   try {
-    paymentWindow = window.open("about:blank", "_blank");
-  } catch (error) {
-    console.warn("Could not open payment window:", error);
-  }
+    if (typeof document === "undefined" || !document.body) {
+      throw new Error("Document body is not ready.");
+    }
 
-  if (!paymentWindow) {
-    onFailure?.({
-      paymentStatus: "PopupBlocked",
-      message:
-        "The payment window was blocked. Please allow popups " +
-        "for ayurmitra.in and try again.",
-    });
-
-    return noop;
-  }
-
-  let formSubmitted = false;
-
-  try {
-    const popupDocument = paymentWindow.document;
-
-    const form = popupDocument.createElement("form");
-
+    const form = document.createElement("form");
     form.method = "POST";
     form.action = paymentUrl.href;
+    form.target = "_self";
     form.acceptCharset = "UTF-8";
+    form.className = "hidden";
 
     const fields = {
       encData,
@@ -451,27 +252,17 @@ export const RedirectToSabPaisa = (
     };
 
     Object.entries(fields).forEach(([name, value]) => {
-      const input = popupDocument.createElement("input");
-
+      const input = document.createElement("input");
       input.type = "hidden";
       input.name = name;
       input.value = value;
-
       form.appendChild(input);
     });
 
-    if (!popupDocument.body) {
-      throw new Error("Payment window document is not ready.");
-    }
-
-    popupDocument.body.appendChild(form);
+    document.body.appendChild(form);
     form.submit();
-
-    formSubmitted = true;
   } catch (error) {
     console.error("Could not submit SabPaisa form:", error);
-
-    closePaymentWindow(paymentWindow);
 
     onFailure?.({
       paymentStatus: "InitializationFailed",
@@ -481,28 +272,5 @@ export const RedirectToSabPaisa = (
     return noop;
   }
 
-  if (!formSubmitted) {
-    closePaymentWindow(paymentWindow);
-    return noop;
-  }
-
-  console.log("[Payment Initiated]", {
-    clinicId: targetClinicId,
-    transactionReady: Boolean(targetTxnId),
-  });
-
-  const stopPolling = startPaymentStatusPolling(
-    paymentWindow,
-    targetClinicId,
-    targetTxnId,
-    onSuccess,
-    onFailure,
-  );
-
-  // Call this returned function if the booking component unmounts
-  // or the user explicitly cancels the payment flow.
-  return () => {
-    stopPolling();
-    closePaymentWindow(paymentWindow);
-  };
+  return noop;
 };

@@ -584,7 +584,8 @@ export default function AddNewDoctors({ open, handleClose, populateTable }) {
   useEffect(() => {
     getDepartmentList(user?.clinicId || 5)
       .then((res) => {
-        const data = res.data.data || res.data || [];
+        const raw = res?.data?.data ?? res?.data;
+        const data = Array.isArray(raw) ? raw : [];
         const modifiedData = data.map((item) => {
           const label =
             typeof item === "string"

@@ -202,8 +202,9 @@ export default function AddNewService({ open, handleClose, populateTable }) {
   useEffect(() => {
     GetServiceRoomTypeList(5)
       .then((res) => {
-        if (res?.data?.data?.length > 0) {
-          const formattedData = res.data.data.map((item) => {
+        const list = res?.data?.data;
+        if (Array.isArray(list) && list.length > 0) {
+          const formattedData = list.map((item) => {
             return {
               ...item,
               value: item.roomId,
@@ -211,13 +212,16 @@ export default function AddNewService({ open, handleClose, populateTable }) {
             };
           });
           setRoomTypes(formattedData);
+        } else {
+          setRoomTypes([]);
         }
       })
       .catch((err) => console.error(err));
     GetDetoxTherapyByServiceCategory(5)
       .then((res) => {
-        if (res?.data?.data?.length > 0) {
-          const formattedData = res.data.data.map((item) => {
+        const list = res?.data?.data;
+        if (Array.isArray(list) && list.length > 0) {
+          const formattedData = list.map((item) => {
             return {
               ...item,
               value: item.serviceGroupId,
@@ -225,6 +229,8 @@ export default function AddNewService({ open, handleClose, populateTable }) {
             };
           });
           setServiceCategories(formattedData);
+        } else {
+          setServiceCategories([]);
         }
       })
       .catch((err) => console.error(err));

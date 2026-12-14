@@ -660,7 +660,7 @@ const ActivityDetailsDrawer = ({
             </div>
           )}
 
-          {item?.familyMembers && item?.familyMembers.length > 0 && (
+          {Array.isArray(item?.familyMembers) && item.familyMembers.length > 0 && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}

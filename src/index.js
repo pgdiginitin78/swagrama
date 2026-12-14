@@ -13,6 +13,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 import { ThemeProvider } from "@mui/material/styles";
 import theme from "./theme.js";
 import { HelmetProvider } from "react-helmet-async";
+import ErrorBoundary from "./components/common/ErrorBoundary";
 
 if ("scrollRestoration" in window.history) {
   window.history.scrollRestoration = "manual";
@@ -24,12 +25,14 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <BrowserRouter>
         <ScrollToTop />
         <ThemeProvider theme={theme}>
-          <AuthProvider>
-            <LoaderProvider>
-              <CommonLoader />
-              <App />
-            </LoaderProvider>
-          </AuthProvider>
+          <ErrorBoundary fullScreen>
+            <AuthProvider>
+              <LoaderProvider>
+                <CommonLoader />
+                <App />
+              </LoaderProvider>
+            </AuthProvider>
+          </ErrorBoundary>
         </ThemeProvider>
       </BrowserRouter>
     </Provider>

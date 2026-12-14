@@ -131,10 +131,98 @@ module.exports = {
             height: "0",
           },
         },
+        "wave-ltr": {
+          "0%, 100%": {
+            transform: "translate3d(-5%, 0, 0)",
+          },
+          "50%": {
+            transform: "translate3d(5%, 0, 0)",
+          },
+        },
+        "wave-rtl": {
+          "0%, 100%": {
+            transform: "translate3d(5%, 0, 0)",
+          },
+          "50%": {
+            transform: "translate3d(-5%, 0, 0)",
+          },
+        },
+        "wave-ltr-wide": {
+          "0%, 100%": {
+            transform: "translate3d(-6.5%, 0, 0)",
+          },
+          "50%": {
+            transform: "translate3d(6%, 0, 0)",
+          },
+        },
+        "wave-rtl-wide": {
+          "0%, 100%": {
+            transform: "translate3d(6%, 0, 0)",
+          },
+          "50%": {
+            transform: "translate3d(-6.5%, 0, 0)",
+          },
+        },
+        "wave-flow-ltr": {
+          "0%, 100%": {
+            transform: "translate3d(-5.5%, 0px, 0)",
+          },
+          "35%": {
+            transform: "translate3d(2%, -1.5px, 0)",
+          },
+          "65%": {
+            transform: "translate3d(5.8%, 1px, 0)",
+          },
+        },
+        "wave-flow-rtl": {
+          "0%, 100%": {
+            transform: "translate3d(5.8%, 0px, 0)",
+          },
+          "35%": {
+            transform: "translate3d(-2%, 1.5px, 0)",
+          },
+          "65%": {
+            transform: "translate3d(-5.5%, -1px, 0)",
+          },
+        },
+        "wave-base-ltr": {
+          "0%, 100%": {
+            transform: "translate3d(-3.5%, 0, 0)",
+          },
+          "50%": {
+            transform: "translate3d(3.5%, 0, 0)",
+          },
+        },
+        "wave-base-rtl": {
+          "0%, 100%": {
+            transform: "translate3d(3.5%, 0, 0)",
+          },
+          "50%": {
+            transform: "translate3d(-3.5%, 0, 0)",
+          },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "wave-a1": "wave-ltr 4.8s ease-in-out 0s infinite",
+        "wave-a2": "wave-rtl 6.3s ease-in-out -1.7s infinite",
+        "wave-a3": "wave-ltr-wide 7.9s ease-in-out -3.5s infinite",
+        "wave-a4": "wave-rtl-wide 5.3s ease-in-out -2.4s infinite",
+        "wave-a5": "wave-flow-ltr 8.7s ease-in-out -4.3s infinite",
+        "wave-a6": "wave-flow-rtl 5.9s ease-in-out -0.9s infinite",
+        "wave-b1": "wave-rtl 4.5s ease-in-out -1.2s infinite",
+        "wave-b2": "wave-ltr 7.1s ease-in-out -3.8s infinite",
+        "wave-b3": "wave-flow-rtl 8.3s ease-in-out -5.2s infinite",
+        "wave-b4": "wave-flow-ltr 5.1s ease-in-out -2.1s infinite",
+        "wave-b5": "wave-rtl-wide 6.7s ease-in-out -4.6s infinite",
+        "wave-b6": "wave-ltr-wide 9.2s ease-in-out -1.5s infinite",
+        "wave-base-1": "wave-base-ltr 6.4s ease-in-out 0s infinite",
+        "wave-base-2": "wave-base-rtl 8.1s ease-in-out -2.3s infinite",
+        "wave-base-3": "wave-base-ltr 5.7s ease-in-out -3.8s infinite",
+        "wave-base-4": "wave-base-rtl 9.3s ease-in-out -1.4s infinite",
+        "wave-base-5": "wave-base-ltr 7.4s ease-in-out -5.1s infinite",
+        "wave-base-6": "wave-base-rtl 6.1s ease-in-out -4.2s infinite",
       },
     },
   },

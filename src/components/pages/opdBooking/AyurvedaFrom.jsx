@@ -13,7 +13,7 @@ import SelfImprovementIcon from "@mui/icons-material/SelfImprovement";
 import VolunteerActivismIcon from "@mui/icons-material/VolunteerActivism";
 import WaterDropIcon from "@mui/icons-material/WaterDrop";
 import YardIcon from "@mui/icons-material/Yard";
-import { Box, Divider, Modal } from "@mui/material";
+import { Box, Modal } from "@mui/material";
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -29,7 +29,19 @@ import {
   startOfDay,
   startOfMonth,
 } from "date-fns";
-import { Clock, Stethoscope } from "lucide-react";
+import {
+  CalendarCheck2,
+  CalendarDays,
+  Clock,
+  Droplets,
+  FileText,
+  Mail,
+  MapPin,
+  Phone,
+  ShieldCheck,
+  Stethoscope,
+  User,
+} from "lucide-react";
 import { useForm } from "react-hook-form";
 import * as yup from "yup";
 import bookAppointmentIcon from "../../../assets/bookAppointment.svg";
@@ -120,8 +132,10 @@ const isValidSessionTime = (t) => {
  * Deduplicates doctor session rows that share the same time range and weekdays.
  */
 const getUniqueDoctorSessions = (sessions = []) => {
+  if (!Array.isArray(sessions)) return [];
   const seen = new Set();
   return sessions.reduce((acc, session) => {
+    if (!session) return acc;
     const morning = isValidSessionTime(session.morning)
       ? session.morning.trim()
       : null;
@@ -421,19 +435,6 @@ const slideVariants = {
   exit: (dir) => ({ x: dir > 0 ? -260 : 260, opacity: 0 }),
 };
 
-function PreviewRow({ label, value }) {
-  return (
-    <div className="flex flex-col sm:flex-row sm:items-start gap-0.5 sm:gap-3 py-2 border-b border-emerald-50 last:border-0">
-      <span className="text-xs font-semibold text-emerald-700 sm:w-36 shrink-0">
-        {label}
-      </span>
-      <span className="text-sm text-gray-700 font-medium break-words">
-        {value || "—"}
-      </span>
-    </div>
-  );
-}
-
 function BookingPreviewModal({
   open,
   onClose,
@@ -441,99 +442,455 @@ function BookingPreviewModal({
   data,
   activeDept,
   selectedDoctorId,
+  doctorName = "",
+  doctorPhoto = null,
 }) {
+  const [expandSlots, setExpandSlots] = useState(false);
+
+  const formatSlotDateLabel = (rawDate) => {
+    if (!rawDate) {
+      return data?.appointmentDate &&
+        !isNaN(new Date(data.appointmentDate).getTime())
+        ? format(new Date(data.appointmentDate), "EEE, dd MMM yyyy")
+        : format(new Date(), "EEE, dd MMM yyyy");
+    }
+    const parsed = new Date(rawDate);
+    return !isNaN(parsed.getTime())
+      ? format(parsed, "EEE, dd MMM yyyy")
+      : String(rawDate);
+  };
+
+  const rawSlotsList = (() => {
+    if (
+      Array.isArray(data?.selectedTimeSlots) &&
+      data.selectedTimeSlots.length > 0
+    ) {
+      return data.selectedTimeSlots;
+    }
+    if (Array.isArray(data?.slots) && data.slots.length > 0) {
+      return data.slots;
+    }
+    if (
+      Array.isArray(data?.selectedTimeSlot) &&
+      data.selectedTimeSlot.length > 0
+    ) {
+      return data.selectedTimeSlot;
+    }
+    if (data?.selectedTimeSlot && typeof data.selectedTimeSlot === "object") {
+      return [data.selectedTimeSlot];
+    }
+    return [];
+  })();
+
+  const normalizedSlots = rawSlotsList
+    .filter((slot) => slot && typeof slot === "object")
+    .map((slot) => {
+      const start =
+        slot.slotStartTime || slot.slotStart || slot.startTime || "";
+      const end = slot.slotEndTime || slot.slotEnd || slot.endTime || "";
+      const timeLabel =
+        slot.time || (start && end ? `${start} – ${end}` : start || "");
+      const dateLabel = formatSlotDateLabel(
+        slot.SlotDate || slot.slotDate || slot.date || data?.appointmentDate,
+      );
+      return { date: dateLabel, time: timeLabel };
+    })
+    .filter((slot) => slot.date || slot.time);
+
+  const groupedSlots = (() => {
+    const map = new Map();
+    normalizedSlots.forEach((slot) => {
+      const key = slot.date || "Scheduled";
+      if (!map.has(key)) map.set(key, []);
+      if (slot.time && !map.get(key).includes(slot.time)) {
+        map.get(key).push(slot.time);
+      }
+    });
+    return Array.from(map.entries()).map(([date, times]) => ({
+      date,
+      times,
+    }));
+  })();
+
+  const totalSlotCount = normalizedSlots.length;
+  const hasMultipleSlots = totalSlotCount > 1;
+  const formattedDate =
+    groupedSlots.length > 1
+      ? `${groupedSlots[0].date} – ${groupedSlots[groupedSlots.length - 1].date}`
+      : groupedSlots[0]?.date || formatSlotDateLabel(data?.appointmentDate);
+
+  const formattedSlot =
+    normalizedSlots[0]?.time ||
+    (data?.selectedTimeSlot?.slotStartTime &&
+    data?.selectedTimeSlot?.slotEndTime
+      ? `${data.selectedTimeSlot.slotStartTime} – ${data.selectedTimeSlot.slotEndTime}`
+      : data?.selectedTimeSlot?.slotStartTime || "—");
+
+  const resolvedDoctorName =
+    doctorName ||
+    (selectedDoctorId
+      ? [selectedDoctorId.firstName?.trim(), selectedDoctorId.lName?.trim()]
+          .filter(Boolean)
+          .join(" ")
+      : "—");
+
+  const doctorInitials = resolvedDoctorName
+    .replace(/^(dr\.?|vd\.?|vaidya)\s+/i, "")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+
+  const doctorMeta = [
+    selectedDoctorId?.degree,
+    selectedDoctorId?.experienceInYear
+      ? `${selectedDoctorId.experienceInYear}+ yrs exp`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" • ");
+
+  const visitTypeLabel = data?.serviceFid?.label?.trim() || "Consultation";
+  const isFollowUpVisit =
+    data?.serviceFid?.label?.trim().toLowerCase() === "follow-up";
+  const rawCharges = Number(data?.serviceFid?.charges ?? 0);
+  const hasFee =
+    !isFollowUpVisit && Number.isFinite(rawCharges) && rawCharges > 0;
+  const formattedFee = hasFee
+    ? `₹${rawCharges.toLocaleString("en-IN")}`
+    : "Free";
+
+  const ageGenderDisplay = [
+    data?.age ? `${data.age} yrs` : null,
+    data?.gender?.label || null,
+  ]
+    .filter(Boolean)
+    .join(" • ");
+
+  const bloodGroupDisplay = data?.bloodGroup?.label || "";
+  const departmentLabel = activeDept || "OPD";
+
   return (
-    <Modal open={open}>
+    <Modal open={open} onClose={onClose}>
       <Box
         sx={ModalStyle}
-        className="w-[95%] h-[95%] lg:w-[60%] lg:h-[70%] rounded-xl"
+        className="w-[94%] sm:w-[88%] max-w-xl max-h-[90dvh] rounded-2xl bg-[#faf8f3] border border-[#263d21]/15 shadow-2xl overflow-hidden flex flex-col"
       >
-        <div className="bg-gradient-to-br from-emerald-700 via-teal-700 to-green-800 px-5 pt-5 pb-6 relative rounded-t-xl">
-          <div className="absolute top-3 right-3">
-            <CancelButtonModal onClick={onClose} />
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-sm flex items-center justify-center shrink-0">
-              <EventAvailableIcon sx={{ color: "#fff", fontSize: 24 }} />
+        {/* SwaGrama Theme Header */}
+        <div className="relative bg-gradient-to-r from-[#1c3018] via-[#263d21] to-[#34542d] px-5 py-4 shrink-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
+                <CalendarCheck2 className="w-5 h-5 text-[#d4f1c5]" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#b8e986]">
+                    SwaGrama OPD
+                  </span>
+                  <span className="rounded-full bg-white/15 border border-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
+                    {departmentLabel}
+                  </span>
+                </div>
+                <h2 className="text-white font-bold text-base sm:text-lg leading-tight mt-0.5">
+                  Booking Preview
+                </h2>
+                <p className="text-white/75 text-xs mt-0.5">
+                  Review your consultation &amp; patient details before
+                  confirming
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-white font-black text-lg leading-tight">
-                Booking Preview
-              </h2>
-              <p className="text-white/70 text-xs mt-0.5">
-                Review your details before confirming
-              </p>
+
+            <div className="shrink-0">
+              <CancelButtonModal onClick={onClose} />
             </div>
           </div>
         </div>
 
-        <Box sx={{ p: 0 }}>
-          <div className="px-5 pt-4 pb-2">
-            <p className="text-[10px] uppercase tracking-widest text-emerald-600 font-bold mb-1">
-              Patient Details
-            </p>
-            <div className="bg-emerald-50/60 rounded-lg px-4 py-1 border border-emerald-100">
-              <PreviewRow
-                label="Consultation"
-                value={activeDept + "  " + "OPD Consultation"}
-              />
-              <PreviewRow
-                label="Doctor"
-                value={
-                  selectedDoctorId
-                    ? `${selectedDoctorId.firstName} ${selectedDoctorId.lName}`
-                    : "—"
-                }
-              />
-              <PreviewRow
-                label="Date & Time"
-                value={
-                  (data.appointmentDate &&
-                  !isNaN(new Date(data.appointmentDate).getTime())
-                    ? format(new Date(data.appointmentDate), "dd MMM yyyy")
-                    : format(new Date(), "dd MMM yyyy")) +
-                  " " +
-                  data?.selectedTimeSlot?.slotStartTime +
-                  " - " +
-                  data?.selectedTimeSlot?.slotEndTime
-                }
-              />
-              <PreviewRow label="Visit Type" value={data.serviceFid.label} />
-              <PreviewRow label="Patient" value={data?.fullName} />
-              <PreviewRow label="Total Fee" value={data?.serviceFid?.charges} />
+        {/* Compact Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-3.5 bg-[#faf8f3]">
+          {/* Doctor & Schedule Card */}
+          <div className="rounded-xl bg-white border border-[#263d21]/12 shadow-sm overflow-hidden">
+            <div className="p-3.5 sm:p-4 flex items-center gap-3.5">
+              {doctorPhoto ? (
+                <img
+                  src={doctorPhoto}
+                  alt={resolvedDoctorName}
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover ring-2 ring-[#4a7c2c]/25 shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-[#263d21] to-[#4a7c2c] flex items-center justify-center ring-2 ring-[#4a7c2c]/20 shrink-0">
+                  <span className="text-white font-bold text-sm">
+                    {doctorInitials || "DR"}
+                  </span>
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#4a7c2c] flex items-center gap-1">
+                    <Stethoscope className="w-3.5 h-3.5" />
+                    <span>{departmentLabel} OPD Consultation</span>
+                  </p>
+                  <span className="rounded-full bg-[#e8f3e8] border border-[#4a7c2c]/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#263d21]">
+                    {visitTypeLabel}
+                  </span>
+                </div>
+                <h3 className="text-sm sm:text-base font-bold text-[#1f2937] mt-0.5 truncate">
+                  {resolvedDoctorName}
+                </h3>
+                {doctorMeta && (
+                  <p className="text-xs text-stone-500 mt-0.5 truncate">
+                    {doctorMeta}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Highlighted Date & Time Strip (Adaptive for Single OR Multiple Slots) */}
+            <div className="bg-[#f2f7f0] border-t border-[#263d21]/10 px-3.5 sm:px-4 py-3 space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-white border border-[#263d21]/10 flex items-center justify-center shrink-0">
+                    <CalendarDays className="w-4 h-4 text-[#4a7c2c]" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                      {groupedSlots.length > 1
+                        ? "Appointment Dates"
+                        : "Appointment Date"}
+                    </p>
+                    <p className="text-xs sm:text-sm font-bold text-[#263d21] break-words">
+                      {formattedDate}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 sm:border-l sm:border-[#263d21]/10 sm:pl-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-white border border-[#263d21]/10 flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4 text-[#4a7c2c]" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                      {hasMultipleSlots ? "Selected Slots" : "Time Slot"}
+                    </p>
+                    <p className="text-xs sm:text-sm font-bold text-[#263d21]">
+                      {hasMultipleSlots
+                        ? `${totalSlotCount} Slots${
+                            groupedSlots.length > 1
+                              ? ` • ${groupedSlots.length} Days`
+                              : ""
+                          }`
+                        : formattedSlot}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Grouped Multi-Slot Schedule (Bounded scrollable area so layout never collapses) */}
+              {hasMultipleSlots && (
+                <div className="pt-2 border-t border-[#263d21]/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#263d21]/80">
+                      Slot Schedule ({totalSlotCount})
+                    </p>
+                    {groupedSlots.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandSlots((prev) => !prev)}
+                        className="text-[11px] font-semibold text-[#4a7c2c] hover:text-[#263d21] transition-colors"
+                      >
+                        {expandSlots
+                          ? "Show Compact"
+                          : `Show All (${groupedSlots.length} Days)`}
+                      </button>
+                    )}
+                  </div>
+
+                  <div
+                    className={`space-y-1.5 pr-1 ${
+                      expandSlots ? "" : "max-h-36 overflow-y-auto slots-scroll"
+                    }`}
+                  >
+                    {groupedSlots.map((group) => (
+                      <div
+                        key={group.date}
+                        className="rounded-lg bg-white border border-[#263d21]/10 px-2.5 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5"
+                      >
+                        <span className="text-[11px] font-bold text-[#263d21] shrink-0">
+                          {group.date}
+                        </span>
+                        <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                          {group.times.map((timeStr) => (
+                            <span
+                              key={`${group.date}-${timeStr}`}
+                              className="inline-flex items-center gap-1 rounded-md bg-[#e8f3e8] border border-[#4a7c2c]/20 px-2 py-0.5 text-[11px] font-semibold text-[#263d21]"
+                            >
+                              <Clock className="w-3 h-3 text-[#4a7c2c] shrink-0" />
+                              <span>{timeStr}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
-          {data?.reasonForVisit && (
-            <div className="px-5 pt-3 pb-2">
-              <p className="text-[10px] uppercase tracking-widest text-emerald-600 font-bold mb-1">
-                Reason for Visit
+          {/* Patient Details Grid */}
+          <div className="rounded-xl bg-white border border-[#263d21]/12 p-3.5 sm:p-4 shadow-sm space-y-3">
+            <div className="flex items-center gap-2 pb-2 border-b border-stone-100">
+              <span className="w-1 h-4 rounded-full bg-[#4a7c2c]" />
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#263d21]">
+                Patient Details
               </p>
-              <div className="bg-amber-50/60 border border-amber-100 rounded-lg px-4 py-3">
-                <p className="text-sm text-gray-700 leading-relaxed">
-                  {data.reasonForVisit}
-                </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2.5">
+              <div className="flex items-start gap-2.5">
+                <User className="w-4 h-4 text-[#4a7c2c] mt-0.5 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                    Patient Name
+                  </p>
+                  <p className="text-xs sm:text-sm font-semibold text-stone-800 break-words">
+                    {data?.fullName || "—"}
+                  </p>
+                </div>
               </div>
+
+              {data?.mobileNumber && (
+                <div className="flex items-start gap-2.5">
+                  <Phone className="w-4 h-4 text-[#4a7c2c] mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                      Mobile Number
+                    </p>
+                    <p className="text-xs sm:text-sm font-semibold text-stone-800">
+                      {data.mobileNumber}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {ageGenderDisplay && (
+                <div className="flex items-start gap-2.5">
+                  <User className="w-4 h-4 text-[#4a7c2c] mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                      Age &amp; Gender
+                    </p>
+                    <p className="text-xs sm:text-sm font-semibold text-stone-800">
+                      {ageGenderDisplay}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {bloodGroupDisplay && (
+                <div className="flex items-start gap-2.5">
+                  <Droplets className="w-4 h-4 text-[#882E2E] mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                      Blood Group
+                    </p>
+                    <p className="text-xs sm:text-sm font-semibold text-stone-800">
+                      {bloodGroupDisplay}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {data?.emailAddress && (
+                <div className="flex items-start gap-2.5">
+                  <Mail className="w-4 h-4 text-[#4a7c2c] mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                      Email Address
+                    </p>
+                    <p className="text-xs sm:text-sm font-medium text-stone-700 break-all">
+                      {data.emailAddress}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {data?.city && (
+                <div className="flex items-start gap-2.5">
+                  <MapPin className="w-4 h-4 text-[#4a7c2c] mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                      City
+                    </p>
+                    <p className="text-xs sm:text-sm font-semibold text-stone-800">
+                      {data.city}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {data?.reasonForVisit?.trim() && (
+            <div className="rounded-xl bg-[#fdf8ec] border border-[#d4a84f]/30 px-4 py-3 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8b6914] flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                <span>Reason for Visit</span>
+              </p>
+              <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
+                {data.reasonForVisit}
+              </p>
             </div>
           )}
 
-          <Divider sx={{ mx: 2.5, my: 2, borderColor: "#d1fae5" }} />
+          <div className="rounded-xl bg-[#263d21]/[0.05] border border-[#263d21]/15 px-4 py-3 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-[#263d21]">
+                {visitTypeLabel} Fee
+              </p>
+              <p className="text-[11px] text-stone-500">
+                {hasFee
+                  ? "Secure online payment via SabPaisa"
+                  : "No payment required for follow-up"}
+              </p>
+            </div>
+            <span className="text-lg sm:text-xl font-black text-[#263d21]">
+              {formattedFee}
+            </span>
+          </div>
+        </div>
 
-          <div className="px-5 pb-5 flex flex-row gap-3 justify-end">
+        {/* Sticky Footer Actions */}
+        <div className="bg-white border-t border-[#263d21]/10 px-4 sm:px-5 py-3.5 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
+          <p className="text-[11px] text-stone-500 flex items-center justify-center sm:justify-start gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#4a7c2c] shrink-0" />
+            <span>
+              {hasFee
+                ? "Instant confirmation upon payment"
+                : "Instant appointment confirmation"}
+            </span>
+          </p>
+
+          <div className="flex items-center justify-end gap-2.5">
             <CommonButton
               type="button"
               label="Cancel"
               onClick={onClose}
-              className="bg-red-50 border border-red-600 text-red-600"
+              className="rounded-lg bg-white border border-red-300 text-red-600 hover:bg-red-50 px-4 shadow-none transition-colors"
             />
             <CommonButton
               type="button"
-              label="Proceed to Book"
+              label={hasFee ? `Proceed to Pay` : "Confirm Booking"}
               onClick={onProceed}
-              className=" bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-sm font-bold shadow-lg shadow-emerald-500/30 hover:from-emerald-700 hover:to-teal-700 hover:shadow-emerald-500/40 transition-all duration-200"
+              className="rounded-lg bg-gradient-to-r from-[#263d21] to-[#3f6b32] text-white font-semibold px-5 shadow-md hover:from-[#1c3018] hover:to-[#2f5425] transition-all duration-200"
             />
           </div>
-        </Box>
+        </div>
       </Box>
     </Modal>
   );
@@ -546,7 +903,9 @@ function AyurvedaForm({
   setSelectedDoctorId,
   activeGradient = "from-emerald-600 to-green-500",
   activeDept = "Ayurveda",
+  activeDeptId = null,
 }) {
+  
   const activeDeptStr = typeof activeDept === "string" ? activeDept : "";
   const isYoga = activeDeptStr.toLowerCase() === "yoga";
   const isHomeopathy = activeDeptStr.toLowerCase() === "homeopathy";
@@ -682,7 +1041,9 @@ function AyurvedaForm({
   }, [appointmentDate]);
 
   const getDoctorName = (doc) =>
-    [doc.firstName?.trim(), doc.lName?.trim()].filter(Boolean).join(" ");
+    doc
+      ? [doc.firstName?.trim(), doc.lName?.trim()].filter(Boolean).join(" ")
+      : "";
 
   const expertImages = {
     santosh: SantoshSuryawanshiImg,
@@ -707,21 +1068,30 @@ function AyurvedaForm({
   };
 
   const handleGetPatientData = () => {
-    getPatientDataByMobileNo(user?.mobileNo, user.userId, "OPD", 5)
+    if (!user?.userId && !user?.mobileNo) {
+      setPatientOptions([]);
+      return;
+    }
+    getPatientDataByMobileNo(user?.mobileNo, user?.userId, "OPD", 5)
       .then((res) => {
         const data = res?.data?.data;
-        if (data?.length) {
+        if (Array.isArray(data) && data.length > 0) {
           setPatientOptions(
             data.map((item) => ({
               ...item,
-              id: item.userId,
-              value: item.userId,
-              label: `${item.firstName} ${item.lastName}`,
+              id: item.userId ?? item.patientId,
+              value: item.userId ?? item.patientId,
+              label: `${item.firstName || ""} ${item.lastName || ""}`.trim(),
             })),
           );
+        } else {
+          setPatientOptions([]);
         }
       })
-      .catch((error) => console.error(error));
+      .catch((error) => {
+        console.error(error);
+        setPatientOptions([]);
+      });
   };
 
   useEffect(() => {
@@ -729,12 +1099,12 @@ function AyurvedaForm({
       getServicesByClinicId(5, patientFid?.userId, selectedDoctorId?.userId)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             const mappedServices = data.map((item) => ({
               ...item,
               id: item.serviceFid,
               value: item.serviceFid,
-              label: `${item.serviceName}`,
+              label: `${item.serviceName || ""}`,
             }));
             setServicesOptions(mappedServices);
             if (mappedServices.length === 1) {
@@ -775,7 +1145,7 @@ function AyurvedaForm({
           const data = res?.data;
 
           if (data?.status === 200) {
-            const fetchedSlots = data?.data || [];
+            const fetchedSlots = Array.isArray(data?.data) ? data.data : [];
             setSlotData({
               slots: fetchedSlots,
               loading: false,
@@ -799,7 +1169,7 @@ function AyurvedaForm({
         });
     }
   }, [selectedDoctorId, appointmentDate]);
-  console.log("selectedPatient", patientFid);
+  
 
   const handleConfirmBooking = handleSubmit(
     (data) => {
@@ -823,6 +1193,11 @@ function AyurvedaForm({
         clinicFid: selectedDoctorId?.clinicId,
         patientFid: data.patientFid?.id,
         doctorFid: selectedDoctorId?.userId,
+        departmentFid:
+          selectedDoctorId?.departmentFid ??
+          selectedDoctorId?.departmentId ??
+          activeDeptId ??
+          null,
         serviceFid: data.serviceFid?.id ? String(data.serviceFid.id) : "",
         appoinmentDate:
           data.appointmentDate &&
@@ -920,7 +1295,14 @@ function AyurvedaForm({
         paymentFor: "OPD",
       };
 
-      const res = await InitiatePayment(5, patientFid?.userId, tempObj);
+      const targetClinicId = selectedDoctorId?.clinicId || 5;
+      const targetOpdUserId = patientFid !== null ? patientFid?.id : userId;
+
+      const res = await InitiatePayment(
+        targetClinicId,
+        patientFid?.userId,
+        tempObj,
+      );
       const data = res?.data;
 
       if (data?.status === 200) {
@@ -928,13 +1310,10 @@ function AyurvedaForm({
 
         cancelPaymentRef.current = RedirectToSabPaisa(
           data,
-          selectedDoctorId?.clinicId,
+          targetClinicId,
           data.clientTxnId,
           async () => {
-            const res = await bookAppointment(
-              finalObj,
-              patientFid !== null ? patientFid?.id : userId,
-            );
+            const res = await bookAppointment(finalObj, targetOpdUserId);
 
             if (res.data.status === 200) {
               successAlert(
@@ -964,6 +1343,34 @@ function AyurvedaForm({
               "Payment failed or cancelled. Please try again.";
             errorAlert(msg);
             setIsPaymentPending(false);
+          },
+          {
+            paymentFor: "OPD",
+            amount: tempObj.amount,
+            opdBookingPayload: finalObj,
+            opdUserId: targetOpdUserId,
+            bookingSummary: {
+              title: previewData?.serviceFid?.label || "OPD Consultation",
+              category: "OPD Consultation",
+              patientName:
+                previewData?.fullName ||
+                patientFid?.label ||
+                `${patientFid?.firstName || ""} ${patientFid?.lastName || ""}`.trim(),
+              mobile: previewData?.mobileNumber || patientFid?.mobileNo || "",
+              doctorName: selectedDoctorId?.doctorName
+                ? selectedDoctorId.doctorName
+                : `${selectedDoctorId?.firstName || ""} ${selectedDoctorId?.lastName || selectedDoctorId?.lName || ""}`.trim(),
+              bookingDate: tempObj.appointmentDate,
+              bookingTime:
+                selectedTimeSlot?.slotStartTime && selectedTimeSlot?.slotEndTime
+                  ? `${selectedTimeSlot.slotStartTime} - ${selectedTimeSlot.slotEndTime}`
+                  : selectedTimeSlot?.slotStartTime || "",
+              date: tempObj.appointmentDate,
+              slot:
+                selectedTimeSlot?.slotStartTime && selectedTimeSlot?.slotEndTime
+                  ? `${selectedTimeSlot.slotStartTime} - ${selectedTimeSlot.slotEndTime}`
+                  : "",
+            },
           },
         );
       } else {
@@ -1043,7 +1450,6 @@ function AyurvedaForm({
     }
   }, [user]);
 
-  console.log(slotData, "slotData");
 
   return (
     <>
@@ -1182,7 +1588,7 @@ function AyurvedaForm({
                     Finding expert Vaidyas…
                   </p>
                 </div>
-              ) : doctorList?.length === 0 ? (
+              ) : !Array.isArray(doctorList) || doctorList.length === 0 ? (
                 <div className="flex flex-col items-center py-8 text-center rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 gap-2 sm:py-10">
                   <AccountCircleIcon sx={{ fontSize: 40, color: "#6ee7b7" }} />
                   <p className="text-sm font-semibold text-gray-400">
@@ -1302,9 +1708,12 @@ function AyurvedaForm({
                             {(() => {
                               const allUniqueDays = Array.from(
                                 new Set(
-                                  doctor?.sessions?.flatMap(
+                                  (Array.isArray(doctor?.sessions)
+                                    ? doctor.sessions
+                                    : []
+                                  ).flatMap(
                                     (s) =>
-                                      s.weekDays
+                                      s?.weekDays
                                         ?.split(",")
                                         .map((d) => d.trim().substring(0, 3))
                                         .filter(Boolean) || [],
@@ -1372,11 +1781,12 @@ function AyurvedaForm({
                                           —
                                         </p>
                                       )}
-                                      {uniqueSessions.length > 1 && session.daysLabel && (
-                                        <span className="text-[12px] text-gray-400 italic ml-1">
-                                          ({session.daysLabel})
-                                        </span>
-                                      )}
+                                      {uniqueSessions.length > 1 &&
+                                        session.daysLabel && (
+                                          <span className="text-[12px] text-gray-400 italic ml-1">
+                                            ({session.daysLabel})
+                                          </span>
+                                        )}
                                     </div>
                                   ))}
                                 </div>
@@ -1545,7 +1955,8 @@ function AyurvedaForm({
                       Checking slots...
                     </p>
                   </div>
-                ) : slotData?.slots?.length === 0 ? (
+                ) : !Array.isArray(slotData?.slots) ||
+                  slotData.slots.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-5 text-center sm:py-6">
                     <Clock className="w-7 h-7 text-slate-300 mb-2 sm:w-8 sm:h-8" />
                     <p className="text-slate-400 font-bold text-[12px]">
@@ -1752,13 +2163,7 @@ function AyurvedaForm({
                   onClick={handleConfirmBooking}
                   className="w-full h-10 px-4 rounded-[5px] bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-sm font-semibold shadow-lg shadow-emerald-500/25 hover:from-emerald-700 hover:to-teal-700 hover:shadow-emerald-500/40 active:scale-95 transition-all duration-200 flex items-center justify-center gap-1.5 md:w-auto md:px-6 sm:gap-2 "
                 >
-                  {/* <EventAvailableIcon sx={{ fontSize: 16 }} /> */}
                   Confirm Booking
-                  <img
-                    src={AppointmentRescheduleIcon}
-                    alt=""
-                    className="h-5 w-5"
-                  />
                 </button>
               </div>
             </div>
@@ -1785,6 +2190,12 @@ function AyurvedaForm({
           data={previewData}
           activeDept={activeDept}
           selectedDoctorId={selectedDoctorId}
+          doctorName={getDoctorName(selectedDoctorId)}
+          doctorPhoto={
+            getDoctorImage(getDoctorName(selectedDoctorId)) ||
+            selectedDoctorId?.profilePhoto ||
+            null
+          }
         />
       )}
 
@@ -1797,8 +2208,8 @@ function AyurvedaForm({
           }
         }}
         confirmationSubmitFunc={() => {}}
-        confirmationLabel="Payment in Progress"
-        confirmationMsg="Please complete the transaction in the new tab to book your appointment. Do not close this window."
+        confirmationLabel="Redirecting to Payment"
+        confirmationMsg="Redirecting you to the secure payment gateway. Please wait and do not close this window."
         confirmationButtonMsg="Waiting..."
         disabled={isPaymentPending}
       />

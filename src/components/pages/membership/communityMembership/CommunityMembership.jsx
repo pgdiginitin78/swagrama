@@ -791,7 +791,10 @@ const MembershipCard = ({
                   Benefits Include:
                 </p>
                 <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                  {membership.benifits.map((benefit, idx) => (
+                  {(Array.isArray(membership?.benifits)
+                    ? membership.benifits
+                    : []
+                  ).map((benefit, idx) => (
                     <span
                       key={idx}
                       className="text-[10px] sm:text-xs bg-lime-100 text-green-700 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full flex items-center gap-0.5 sm:gap-1"

@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import { Menu } from "lucide-react";
 import SwagramaLogo from "../../assets/landing-page/swagramaLogo.svg";
 import AdminDrawer from "./AdminDrawer";
@@ -57,13 +57,12 @@ const AdminLayout = () => {
       setBookingsInitialTab(tab);
       setActiveBookingTab(tab);
     }
-    setActiveMenu((prev) => {
-      if (prev !== menu) {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
-      return menu;
-    });
+    setActiveMenu(menu);
   }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [activeMenu]);
 
   const handleTabConsumed = useCallback(() => {
     setBookingsInitialTab(undefined);
@@ -95,7 +94,7 @@ const AdminLayout = () => {
 
   return (
     <div className="flex min-h-[calc(100vh-5rem)] bg-[#f4f7f1]">
-      <div className="lg:sticky lg:top-20 lg:h-[calc(100vh-5rem)] z-20 flex-shrink-0">
+      <div className="lg:sticky lg:top-20 lg:h-[calc(95vh-5rem)] z-20 flex-shrink-0">
         <AdminDrawer
           activeMenu={activeMenu}
           activeBookingTab={activeBookingTab}
@@ -106,51 +105,48 @@ const AdminLayout = () => {
       </div>
 
       <div className="flex flex-col flex-1 min-w-0">
-        <div className="lg:hidden flex items-center justify-between gap-3 px-4 py-2.5 bg-white/95 backdrop-blur-md border-b border-[#dce6d5] sticky top-16 z-20 shadow-sm">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="lg:hidden flex items-center justify-between gap-2 px-3 py-2 bg-white/95 backdrop-blur-md border-b border-[#dce6d5] sticky top-16 z-20 shadow-sm">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open navigation drawer"
-              className="w-9 h-9 rounded-[6px] border border-[#dce6d5] bg-[#f4f7f1] hover:bg-[#e5ede0] text-[#263d21] flex items-center justify-center transition-colors shrink-0"
+              className="w-8 h-8 rounded-[6px] border border-[#dce6d5] bg-[#f4f7f1] hover:bg-[#e5ede0] text-[#263d21] flex items-center justify-center transition-colors shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
             <img
               src={SwagramaLogo}
               alt="Swagrama"
-              className="w-7 h-7 object-contain shrink-0"
+              className="w-6 h-6 object-contain shrink-0"
             />
             <div className="min-w-0">
-              <p className="text-xs font-black text-[#0f1f0f] leading-tight truncate">
+              <p className="text-[11px] font-black text-[#0f1f0f] leading-tight truncate">
                 Swagrama <span className="text-[#4a7c2c]">Admin</span>
               </p>
-              <p className="text-[10px] font-bold text-gray-500 truncate">
+              <p className="text-[9.5px] font-bold text-gray-500 truncate">
                 {mobileSubtitle}
               </p>
             </div>
           </div>
 
-          <span className="px-2 py-0.5 rounded-full bg-[#f0fdf4] border border-[#bbf7d0] text-[10px] font-black text-[#263d21] shrink-0">
+          <span className="px-2 py-0.5 rounded-full bg-[#f0fdf4] border border-[#bbf7d0] text-[9.5px] font-black text-[#263d21] shrink-0">
             Live
           </span>
         </div>
 
         <div className="flex-1">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={activeMenu}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="min-h-full"
-            >
-              {contentMap[activeMenu] || (
-                <PlaceholderPage title="Page Not Found" />
-              )}
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            key={activeMenu}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="min-h-full"
+          >
+            {contentMap[activeMenu] || (
+              <PlaceholderPage title="Page Not Found" />
+            )}
+          </motion.div>
         </div>
       </div>
     </div>

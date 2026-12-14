@@ -112,11 +112,16 @@ export default function DetoxHouse() {
       .then((res) => {
         const responseData = res?.data?.data;
         if (responseData) {
-          const newServices = responseData.data || [];
+          const newServices = Array.isArray(responseData.data)
+            ? responseData.data
+            : [];
           if (page === 1) {
             setServices(newServices);
           } else {
-            setServices((prev) => [...prev, ...newServices]);
+            setServices((prev) => [
+              ...(Array.isArray(prev) ? prev : []),
+              ...newServices,
+            ]);
           }
           setCount(responseData.totalRecords || 0);
         }
@@ -134,11 +139,12 @@ export default function DetoxHouse() {
     GetDetoxTherapyByServiceCategory(5)
       .then((res) => {
         if (requestId !== latestRequestId.current) return;
-        const data = res?.data?.data?.filter(
-          (item) => item.therapyType?.trim() === "Detox Therapy",
+        const rawList = Array.isArray(res?.data?.data) ? res.data.data : [];
+        const data = rawList.filter(
+          (item) => item?.therapyType?.trim() === "Detox Therapy",
         );
         setIsLoading(false);
-        if (data?.length) {
+        if (data.length > 0) {
           setServiceCategories([
             { serviceGroupId: 0, serviceGroupName: "All" },
             ...data.map((d) => ({

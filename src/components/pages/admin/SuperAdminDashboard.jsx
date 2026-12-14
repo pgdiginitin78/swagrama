@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { format, isValid } from "date-fns";
 import {
   Activity,
@@ -229,34 +229,16 @@ const SuperAdminDashboard = ({ onNavigate }) => {
   const activeRange = analyticsData?.range || null;
 
   return (
-    <div className="min-h-full bg-[#f4f7f1] pb-10">
-      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 pt-4 space-y-5">
-        <motion.header
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0f1f0f] via-[#1c351b] to-[#263d21] text-white px-5 py-4 shadow-md"
-        >
-          <div className="pointer-events-none absolute -top-12 right-10 w-44 h-44 rounded-full bg-[#a3e635]/10 blur-3xl" />
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-start sm:items-center gap-3.5">
+    <div className="min-h-full bg-[#f4f7f1] pb-6">
+      <div className="max-w-[1600px] mx-auto px-2.5 sm:px-3.5 lg:px-4 pt-2.5 sm:pt-3 space-y-3">
+        <header className="relative overflow-hidden rounded-xl bg-gradient-to-r from-[#0f1f0f] via-[#1c351b] to-[#263d21] text-white px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-sm">
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-end gap-2">
            
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                 
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-[#d9f99d]">
-                    <Activity className="w-3 h-3" />
-                    {refreshing ? "Syncing..." : "Live Clinic Analytics"}
-                  </span>
-                </div>
-          
-              </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {activeRange && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-white/10 border border-white/15 text-xs font-bold text-[#ecfccb]">
-                  <CalendarRange className="w-3.5 h-3.5 text-[#a3e635]" />
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] bg-white/10 border border-white/15 text-[11px] font-bold text-[#ecfccb]">
+                  <CalendarRange className="w-3 h-3 text-[#a3e635]" />
                   <span>
                     {activeRange.fromDate} → {activeRange.toDate}
                   </span>
@@ -267,10 +249,10 @@ const SuperAdminDashboard = ({ onNavigate }) => {
                 type="button"
                 onClick={() => fetchAnalytics()}
                 disabled={refreshing}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[6px] bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-white transition-colors disabled:opacity-60"
+                className="inline-flex items-center gap-1 h-7 sm:h-8 px-2.5 rounded-[5px] bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold text-white transition-colors disabled:opacity-60"
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
+                  className={`w-3 h-3 ${refreshing ? "animate-spin" : ""}`}
                 />
                 <span>Sync Now</span>
               </button>
@@ -279,15 +261,15 @@ const SuperAdminDashboard = ({ onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => onNavigate("bookings", 0)}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[6px] bg-[#a3e635] hover:bg-[#bef264] text-[#0f1f0f] text-xs font-black transition-colors"
+                  className="inline-flex items-center gap-1 h-7 sm:h-8 px-2.5 sm:px-3 rounded-[5px] bg-[#a3e635] hover:bg-[#bef264] text-[#0f1f0f] text-[11px] font-black transition-colors"
                 >
-                  <span>Bookings Console</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  <span>Bookings</span>
+                  <ArrowUpRight className="w-3 h-3" />
                 </button>
               )}
             </div>
           </div>
-        </motion.header>
+        </header>
 
         <AdminFilterBar
           filters={filters}
@@ -303,95 +285,62 @@ const SuperAdminDashboard = ({ onNavigate }) => {
           activeRange={activeRange}
         />
 
-        <AnimatePresence mode="wait">
-          {initialLoading && !analyticsData ? (
-            <motion.div
-              key="dashboard-skeleton"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2 }}
-            >
-              <AdminDashboardSkeleton />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="dashboard-content"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-5"
-            >
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.28, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <AdminKpiBento
-                  kpi={analyticsData?.kpi}
-                  activeCategory={filters.category}
-                  onSelectCategory={handleSelectCategory}
-                />
-              </motion.div>
+        {initialLoading && !analyticsData ? (
+          <AdminDashboardSkeleton />
+        ) : (
+          <motion.div
+            key="dashboard-content"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="space-y-3"
+          >
+            <AdminKpiBento
+              kpi={analyticsData?.kpi}
+              revenueTrends={analyticsData?.revenueTrends || []}
+              activeCategory={filters.category}
+              onSelectCategory={handleSelectCategory}
+            />
 
-              <motion.div
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <AdminChartsGrid
-                  revenueTrends={analyticsData?.revenueTrends || []}
-                  sourceBreakdown={analyticsData?.sourceBreakdown || []}
-                  therapySplit={analyticsData?.therapySplit || []}
-                  categoryBreakdown={analyticsData?.categoryBreakdown || []}
-                  kpi={analyticsData?.kpi}
-                  onExportReport={handleExportReport}
-                  exporting={exporting}
-                  onSelectCategory={handleSelectCategory}
-                />
-              </motion.div>
+            <AdminChartsGrid
+              revenueTrends={analyticsData?.revenueTrends || []}
+              sourceBreakdown={analyticsData?.sourceBreakdown || []}
+              therapySplit={analyticsData?.therapySplit || []}
+              categoryBreakdown={analyticsData?.categoryBreakdown || []}
+              kpi={analyticsData?.kpi}
+              onExportReport={handleExportReport}
+              exporting={exporting}
+              onSelectCategory={handleSelectCategory}
+            />
 
-              <motion.div
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: 0.23, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <AdminScheduleCalendar
-                  todaySummary={analyticsData?.todaySummary}
-                  doctors={analyticsData?.doctors || []}
-                  calendarEvents={analyticsData?.calendarEvents || []}
-                  selectedDoctorId={filters.doctorId}
-                  onSelectDoctor={handleSelectDoctor}
-                  calendarYear={calendarYear}
-                  calendarMonth={calendarMonth}
-                  onCalendarMonthChange={handleCalendarMonthChange}
-                  onSelectEvent={handleSelectRecord}
-                />
-              </motion.div>
+            <AdminScheduleCalendar
+              todaySummary={analyticsData?.todaySummary}
+              doctors={analyticsData?.doctors || []}
+              calendarEvents={analyticsData?.calendarEvents || []}
+              selectedDoctorId={filters.doctorId}
+              onSelectDoctor={handleSelectDoctor}
+              calendarYear={calendarYear}
+              calendarMonth={calendarMonth}
+              onCalendarMonthChange={handleCalendarMonthChange}
+              onSelectEvent={handleSelectRecord}
+            />
 
-              <motion.div
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <AdminOperationsHub
-                  tableData={analyticsData?.tableData}
-                  page={page}
-                  setPage={setPage}
-                  rowsPerPage={ROWS_PER_PAGE}
-                  doctors={analyticsData?.doctors || []}
-                  upcomingStays={upcomingStays}
-                  selectedDoctorId={filters.doctorId}
-                  onSelectDoctor={handleSelectDoctor}
-                  onSelectRecord={handleSelectRecord}
-                  onExportReport={handleExportReport}
-                  exporting={exporting}
-                  onNavigate={onNavigate}
-                />
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            <AdminOperationsHub
+              tableData={analyticsData?.tableData}
+              page={page}
+              setPage={setPage}
+              rowsPerPage={ROWS_PER_PAGE}
+              doctors={analyticsData?.doctors || []}
+              upcomingStays={upcomingStays}
+              selectedDoctorId={filters.doctorId}
+              onSelectDoctor={handleSelectDoctor}
+              onSelectRecord={handleSelectRecord}
+              onExportReport={handleExportReport}
+              exporting={exporting}
+              onNavigate={onNavigate}
+            />
+          </motion.div>
+        )}
       </div>
 
       <AdminDetailDrawer
@@ -404,4 +353,4 @@ const SuperAdminDashboard = ({ onNavigate }) => {
   );
 };
 
-export default SuperAdminDashboard;
+export default React.memo(SuperAdminDashboard);

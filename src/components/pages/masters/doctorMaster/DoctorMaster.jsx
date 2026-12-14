@@ -29,12 +29,18 @@ export default function DoctorMaster() {
     setLoadingSpinner(true);
     GetDoctorList(5, !forPagination ? 1 : page + 1, rowsPerPage)
       .then((res) => {
+        const rows = Array.isArray(res?.data?.data?.data)
+          ? res.data.data.data
+          : [];
         if (forPagination) {
-          setDoctorList((prevData) => [...prevData, ...res.data.data.data]);
+          setDoctorList((prevData) => [
+            ...(Array.isArray(prevData) ? prevData : []),
+            ...rows,
+          ]);
         } else {
-          setDoctorList(res.data.data.data);
+          setDoctorList(rows);
         }
-        setCount(res.data.data.totalRecords);
+        setCount(res?.data?.data?.totalRecords ?? 0);
 
         setLoadingSpinner(false);
       })

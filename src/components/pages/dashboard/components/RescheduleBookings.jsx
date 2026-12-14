@@ -13,34 +13,11 @@ import CommonButton from "../../../common/button/CommonButton";
 import {
   BookDetoxTherapy,
   GetTherapySlots,
+  TherapySlots,
 } from "../../../../services/healingServices/detoxTherapyServices/DetoxTherapyServices";
 import { errorAlert, successAlert } from "../../../common/toast/CustomToast";
 import ConfirmationModal from "../../../common/ConfirmationModal";
 import { useLoader } from "../../../common/commonLoader/LoaderContext";
-
-// ─── Static Time Slots ────────────────────────────────────────────────────────
-const staticTimeSlots = [
-  { slotStartTime: "09:00:00", slotEndTime: "09:30:00", isAvailable: true },
-  { slotStartTime: "09:30:00", slotEndTime: "10:00:00", isAvailable: true },
-  { slotStartTime: "10:00:00", slotEndTime: "10:30:00", isAvailable: true },
-  { slotStartTime: "10:30:00", slotEndTime: "11:00:00", isAvailable: true },
-  { slotStartTime: "11:00:00", slotEndTime: "11:30:00", isAvailable: true },
-  { slotStartTime: "11:30:00", slotEndTime: "12:00:00", isAvailable: true },
-  { slotStartTime: "12:00:00", slotEndTime: "12:30:00", isAvailable: true },
-  { slotStartTime: "12:30:00", slotEndTime: "13:00:00", isAvailable: true },
-  { slotStartTime: "13:00:00", slotEndTime: "13:30:00", isAvailable: true },
-  { slotStartTime: "13:30:00", slotEndTime: "14:00:00", isAvailable: true },
-  { slotStartTime: "14:00:00", slotEndTime: "14:30:00", isAvailable: true },
-  { slotStartTime: "14:30:00", slotEndTime: "15:00:00", isAvailable: true },
-  { slotStartTime: "15:00:00", slotEndTime: "15:30:00", isAvailable: true },
-  { slotStartTime: "15:30:00", slotEndTime: "16:00:00", isAvailable: true },
-  { slotStartTime: "16:00:00", slotEndTime: "16:30:00", isAvailable: true },
-  { slotStartTime: "16:30:00", slotEndTime: "17:00:00", isAvailable: true },
-  { slotStartTime: "17:00:00", slotEndTime: "17:30:00", isAvailable: true },
-  { slotStartTime: "17:30:00", slotEndTime: "18:00:00", isAvailable: true },
-  { slotStartTime: "18:00:00", slotEndTime: "18:30:00", isAvailable: true },
-  { slotStartTime: "18:30:00", slotEndTime: "19:00:00", isAvailable: true },
-];
 
 // ─── Validation Schema ─────────────────────────────────────────────────────────
 const validationSchema = yup.object().shape({
@@ -127,7 +104,9 @@ export default function RescheduleBookings({
   const [slotError, setSlotError] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingPayload, setPendingPayload] = useState(null);
+  const [availableSlots, setAvailableSlots] = useState([]);
   const [bookedSlots, setBookedSlots] = useState([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const { setIsLoading } = useLoader();
 
   const {
@@ -148,7 +127,7 @@ export default function RescheduleBookings({
     if (selectedSlot && isSlotPast(selectedSlot, selectedDate)) {
       setSelectedSlot(null);
     }
-  }, [selectedDate]);
+  }, [selectedDate, selectedSlot]);
 
   useEffect(() => {
     if (open && bookingData) {
@@ -163,9 +142,9 @@ export default function RescheduleBookings({
         tStart = fmt(bookingData.slotDetails[0].slotStartTime);
       }
 
-      if (tStart) {
+      if (tStart && availableSlots.length > 0) {
         const prefix = tStart.slice(0, 5);
-        const found = staticTimeSlots.find((s) =>
+        const found = availableSlots.find((s) =>
           s.slotStartTime.startsWith(prefix),
         );
         if (found) {
@@ -186,7 +165,7 @@ export default function RescheduleBookings({
         }
       }
     }
-  }, [open, bookingData, reset]);
+  }, [open, bookingData, reset, availableSlots]);
 
   const handleClose = () => {
     reset();
@@ -341,29 +320,71 @@ export default function RescheduleBookings({
   //     "createdDate": "2026-05-22T12:37:31.367"
   // }
 
-  // ─── Fetch booked slots whenever the selected date changes ────────────────────
+  // ─── Fetch available & booked slots whenever the selected date changes ─────────
   useEffect(() => {
-    if (!open || !selectedDate) return;
+    if (!open || !selectedDate || !bookingData?.serviceFid) {
+      setAvailableSlots([]);
+      setBookedSlots([]);
+      return;
+    }
+    let cancelled = false;
     const dateStr = format(new Date(selectedDate), "yyyy-MM-dd");
-    GetTherapySlots(
-      dateStr,
-      bookingData?.serviceFid,
-      dateStr,
-      5,
-    )
-      .then((res) => {
-        const apiSlots = res?.data?.data ?? [];
-        setBookedSlots(apiSlots);
-        // If the currently selected slot is now booked, deselect it
-        if (selectedSlot) {
-          const isNowBooked = apiSlots.some(
-            (s) => s.slotStartTime === selectedSlot.slotStartTime,
+    setLoadingSlots(true);
+
+    Promise.all([
+      TherapySlots(bookingData.serviceFid, dateStr).catch(() => null),
+      GetTherapySlots(dateStr, bookingData.serviceFid, dateStr, 5).catch(() => null),
+    ])
+      .then(([availRes, bookedRes]) => {
+        if (cancelled) return;
+        const rawAvail = Array.isArray(availRes?.data?.data)
+          ? availRes.data.data
+          : [];
+        const uniqueMap = new Map();
+        rawAvail.forEach((item) => {
+          const start = String(item?.startTime ?? "").trim();
+          const end = String(item?.endTime ?? "").trim();
+          if (!start) return;
+          const key = `${start}|${end}`;
+          if (!uniqueMap.has(key)) {
+            uniqueMap.set(key, {
+              slotStartTime: start,
+              slotEndTime: end,
+              isAvailable: true,
+            });
+          }
+        });
+        const sortedSlots = Array.from(uniqueMap.values()).sort((a, b) =>
+          a.slotStartTime.localeCompare(b.slotStartTime),
+        );
+
+        const apiBookedSlots = Array.isArray(bookedRes?.data?.data)
+          ? bookedRes.data.data
+          : [];
+        setAvailableSlots(sortedSlots);
+        setBookedSlots(apiBookedSlots);
+
+        setSelectedSlot((prevSlot) => {
+          if (!prevSlot) return null;
+          const stillExists = sortedSlots.some(
+            (s) => s.slotStartTime === prevSlot.slotStartTime,
           );
-          if (isNowBooked) setSelectedSlot(null);
-        }
+          const isNowBooked = apiBookedSlots.some(
+            (s) =>
+              s.slotStartTime === prevSlot.slotStartTime &&
+              s.isAvailable === false,
+          );
+          return !stillExists || isNowBooked ? null : prevSlot;
+        });
       })
-      .catch(() => setBookedSlots([]));
-  }, [open, selectedDate]);
+      .finally(() => {
+        if (!cancelled) setLoadingSlots(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedDate, bookingData?.serviceFid]);
 
   if (!open) return null;
 
@@ -372,12 +393,7 @@ export default function RescheduleBookings({
       <Modal open={open}>
         <Box
           sx={ModalStyle}
-          className="w-[95%] max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
-          style={{
-            maxHeight: "90vh",
-            display: "flex",
-            flexDirection: "column",
-          }}
+          className="w-[95%] max-w-lg max-h-[90vh] flex flex-col rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
         >
           <div className="bg-gradient-to-r from-emerald-700 to-teal-700 px-4 sm:px-5 py-4 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
@@ -445,73 +461,73 @@ export default function RescheduleBookings({
               </div>
 
               <div className="bg-slate-50 rounded-xl border border-slate-200 p-3">
-                <p className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest mb-2">
-                  Morning · AM
-                </p>
-                {(() => {
-                  const amSlots = staticTimeSlots.filter(
-                    (s) => parseInt(s.slotStartTime) < 12,
-                  );
-                  return (
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-3">
-                      {amSlots.map((slot, i) => {
-                        const past = isSlotPast(slot, selectedDate);
-                        const booked = bookedSlots.some(
-                          (s) => s.slotStartTime === slot.slotStartTime,
-                        );
-                        return (
-                          <TimeSlotChip
-                            key={i}
-                            slot={slot}
-                            isSelected={
-                              selectedSlot?.slotStartTime === slot.slotStartTime
-                            }
-                            isPast={past}
-                            isBooked={booked}
-                            onSelect={() => {
-                              setSelectedSlot(slot);
-                              setSlotError("");
-                            }}
-                          />
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
-
-                <p className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest mb-2 pt-2 border-t border-slate-200">
-                  Afternoon &amp; Evening · PM
-                </p>
-                {(() => {
-                  const pmSlots = staticTimeSlots.filter(
-                    (s) => parseInt(s.slotStartTime) >= 12,
-                  );
-                  return (
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                      {pmSlots.map((slot, i) => {
-                        const past = isSlotPast(slot, selectedDate);
-                        const booked = bookedSlots.some(
-                          (s) => s.slotStartTime === slot.slotStartTime,
-                        );
-                        return (
-                          <TimeSlotChip
-                            key={i}
-                            slot={slot}
-                            isSelected={
-                              selectedSlot?.slotStartTime === slot.slotStartTime
-                            }
-                            isPast={past}
-                            isBooked={booked}
-                            onSelect={() => {
-                              setSelectedSlot(slot);
-                              setSlotError("");
-                            }}
-                          />
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
+                {loadingSlots ? (
+                  <p className="text-[11px] font-semibold text-slate-500 text-center py-6">
+                    Loading available slots...
+                  </p>
+                ) : !Array.isArray(availableSlots) || availableSlots.length === 0 ? (
+                  <p className="text-[11px] font-semibold text-slate-500 text-center py-6">
+                    No slots available for this date.
+                  </p>
+                ) : (
+                  (() => {
+                    const amSlots = availableSlots.filter(
+                      (s) => parseInt(s.slotStartTime, 10) < 12,
+                    );
+                    const pmSlots = availableSlots.filter(
+                      (s) => parseInt(s.slotStartTime, 10) >= 12,
+                    );
+                    const renderGrid = (slots) => (
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                        {(Array.isArray(slots) ? slots : []).map((slot, i) => {
+                          const past = isSlotPast(slot, selectedDate);
+                          const booked = (
+                            Array.isArray(bookedSlots) ? bookedSlots : []
+                          ).some(
+                            (s) =>
+                              s.slotStartTime === slot.slotStartTime &&
+                              s.isAvailable === false,
+                          );
+                          return (
+                            <TimeSlotChip
+                              key={i}
+                              slot={slot}
+                              isSelected={
+                                selectedSlot?.slotStartTime === slot.slotStartTime
+                              }
+                              isPast={past}
+                              isBooked={booked}
+                              onSelect={() => {
+                                setSelectedSlot(slot);
+                                setSlotError("");
+                              }}
+                            />
+                          );
+                        })}
+                      </div>
+                    );
+                    return (
+                      <div className="space-y-3">
+                        {amSlots.length > 0 && (
+                          <div>
+                            <p className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest mb-2">
+                              Morning · AM
+                            </p>
+                            {renderGrid(amSlots)}
+                          </div>
+                        )}
+                        {pmSlots.length > 0 && (
+                          <div className={amSlots.length > 0 ? "pt-2 border-t border-slate-200" : ""}>
+                            <p className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest mb-2">
+                              Afternoon &amp; Evening · PM
+                            </p>
+                            {renderGrid(pmSlots)}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()
+                )}
               </div>
 
               {slotError && (

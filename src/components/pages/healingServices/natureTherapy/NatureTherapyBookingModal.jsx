@@ -706,15 +706,17 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
       getServicesByClinicId(5, patientFid?.userId)
         .then((res) => {
           const data = res?.data?.data;
-          if (data?.length) {
+          if (Array.isArray(data) && data.length > 0) {
             const formatted = data.map((item) => ({
               ...item,
               id: item.serviceFid,
               value: item.serviceFid,
-              label: `${item.serviceName}`,
+              label: `${item.serviceName || ""}`,
               charges: item.charges || 0,
             }));
             setServicesOptions(formatted);
+          } else {
+            setServicesOptions([]);
           }
         })
         .catch((error) => console.error(error));
@@ -725,8 +727,8 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
     if (!user?.userId) return;
     getPatientDataByMobileNo(user?.mobileNo, user.userId, "IPD", 5)
       .then((res) => {
-        const data = res?.data?.data || [];
-        if (data?.length) {
+        const data = Array.isArray(res?.data?.data) ? res.data.data : [];
+        if (data.length > 0) {
           const formatted = data.map((d) => {
             const fullName = `${d.firstName || ""} ${d.lastName || ""}`.trim();
             const normGender = resolvePatientGender(d);
@@ -998,6 +1000,37 @@ const NatureTherapyBookingModal = ({ open, handleClose, therapy, origin }) => {
               errorAlert(msg);
               setOpenConfirmation(false);
               setIsPaymentPending(false);
+            },
+            {
+              paymentFor: "TherapyBooking",
+              bookingId: bookingId?.therapyBookingId || bookingId,
+              amount: watch("totalAmount"),
+              successMessage: bookingData.message,
+              bookingSummary: {
+                title: therapy?.serviceName || "Nature Therapy",
+                category: origin || "Nature Therapy",
+                patientName:
+                  patientFid?.label ||
+                  `${patientFid?.firstName || ""} ${patientFid?.lastName || ""}`.trim(),
+                bookingDate: formData?.fromDate || "",
+                fromDate: formData?.fromDate || "",
+                toDate: formData?.toDate || "",
+                bookingTime:
+                  selectedTimeSlot?.slotStartTime &&
+                  selectedTimeSlot?.slotEndTime
+                    ? `${selectedTimeSlot.slotStartTime} - ${selectedTimeSlot.slotEndTime}`
+                    : selectedTimeSlot?.slotStartTime || "",
+                slots: Array.isArray(formData?.slots)
+                  ? formData.slots.map((s) => ({
+                      date: s.SlotDate || formData?.fromDate || "",
+                      startTime: s.slotStart || "",
+                      endTime: s.slotEnd || "",
+                    }))
+                  : [],
+                guests: formData?.no_Of_Person || 1,
+                numberOfSessions: formData?.No_Of_Sessions || 1,
+                duration: therapy?.duration || "",
+              },
             },
           );
         } else {

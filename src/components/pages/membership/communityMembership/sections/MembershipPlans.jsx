@@ -33,7 +33,7 @@ const MembershipPlans = ({ setSelectedService, setOpenEnquiryModal }) => {
         viewport={{ once: true }}
         className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8 max-w-[1400px] mx-auto relative z-10"
       >
-        {mergedMemberships.map((membership, index) => (
+        {(Array.isArray(mergedMemberships) ? mergedMemberships : []).map((membership, index) => (
           <motion.div
             key={index}
             variants={itemVariants}
@@ -82,7 +82,7 @@ const MembershipPlans = ({ setSelectedService, setOpenEnquiryModal }) => {
               </p>
 
               <div className="space-y-4 mb-10 flex-1">
-                {membership.benifits.map((benefit, i) => (
+                {(Array.isArray(membership?.benifits) ? membership.benifits : []).map((benefit, i) => (
                   <div key={i} className="flex items-start gap-4 group/benefit">
                     <div className="mt-1 w-2 h-2 rounded-full bg-lime-400 group-hover/benefit:scale-125 transition-transform" />
                     <span className="text-sm font-medium text-green-50/90 leading-tight">

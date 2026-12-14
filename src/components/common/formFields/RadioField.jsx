@@ -36,7 +36,7 @@ const RadioField = ({ dataArray, name, label, control, error }) => {
                 fontSize: "12px",
               }}
             >
-              {dataArray.map((p) => (
+              {(Array.isArray(dataArray) ? dataArray : []).map((p) => (
                 <FormControlLabel
                   key={p.id || p.value}
                   value={p.id || p.value}
